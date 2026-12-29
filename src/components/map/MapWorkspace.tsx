@@ -1,0 +1,499 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useParams } from 'react-router'
+import { createMapHistory } from '../../db/history'
+import {
+  changePlacementFloor,
+  movePlacement,
+  nudgePlacement,
+  placeOnMap,
+  removePlacement,
+  type Point,
+} from '../../db/placements'
+import { applyPlanEdit, type PlanEdit } from '../../db/plan'
+import { useDatabase } from '../../hooks/useDatabase'
+import { readSetting, useLocalSetting, writeSetting } from '../../hooks/useLocalSetting'
+import { useMapData, type MapCharacter, type MapData } from '../../hooks/useMapData'
+import { useWakeLock, wakeLockSupported } from '../../hooks/useWakeLock'
+import { NotFoundPage } from '../../pages/NotFoundPage'
+import { lastMapKey } from '../../lastMap'
+import { paths } from '../../paths'
+import { useToast } from '../../state/toasts'
+import { Icon } from '../ui/Icon'
+import { Menu } from '../ui/Menu'
+import { TOOLS, type Tool } from './editTools'
+import { FloorRail, type FloorSummary } from './FloorRail'
+import { Inspector } from './Inspector'
+import { MapCanvas, type MapCanvasHandle, type MapMode } from './MapCanvas'
+import { mapToCells, resolveFloor, roomsPerFloor, type PlanSelection } from './plan'
+import { roomAround } from './planActions'
+import { itemKey, labelItems } from './planLabels'
+import { TokenBar } from './TokenBar'
+import { TokenTray } from './TokenTray'
+import { ToolRail } from './ToolRail'
+import type { View } from './view'
+import { ZoomControls } from './ZoomControls'
+
+/**
+ * Where a map was left on this device: restored the next time it is opened.
+ * The floor is shared by both screens of a map. The view is not: they differ in
+ * what lies around the map, and at the table the whole floor is the better start.
+ */
+type SavedView = { view: View; size: { width: number; height: number } } | null
+
+const KEY_ZOOM_FACTOR = 1.25
+/** From this width on there is room for a panel beside the map. Matches the stylesheet. */
+const WIDE = '(min-width: 56rem)'
+const isWide = () => window.matchMedia?.(WIDE).matches ?? true
+
+/**
+ * One map, full screen, in one of two forms that share this component but are
+ * separate pages:
+ *
+ * - `run`, for the table: the map, its tokens and its floors. Nothing here can
+ *   change the floor plan. A "table view" also hides the list of players and
+ *   enemies, for when the players can see the screen.
+ * - `edit`, for preparing: the drawing tools, an inspector for what is
+ *   selected, and the same tokens, so a map can be drawn and populated in one place.
+ *
+ * Everything that changes the map goes through its undo history.
+ */
+export function MapWorkspace({ mode }: { mode: MapMode }) {
+  const { adventureId = '', mapId = '' } = useParams()
+  const { loading, data } = useMapData(adventureId, mapId)
+
+  if (loading) return null
+  if (!data) {
+    return (
+      <div className="page">
+        <main>
+          <NotFoundPage />
+        </main>
+      </div>
+    )
+  }
+  // A screen of its own per map and mode: selection, tools and history start afresh.
+  return <LoadedMap key={`${mapId}:${mode}`} mode={mode} data={data} />
+}
+
+function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
+  const { t } = useTranslation()
+  const db = useDatabase()
+  const toast = useToast()
+  const { adventure, map, characters, tokens, plan } = data
+  const adventureId = adventure.id
+  const mapId = map.id
+  const editing = mode === 'edit'
+  const canvas = useRef<MapCanvasHandle>(null)
+
+  const viewKey = `map-view:${mapId}:${mode}`
+  const floorKey = `map-floor:${mapId}`
+  // The list of adventures offers to continue where this device left off.
+  useEffect(() => writeSetting(lastMapKey(adventureId), mapId), [adventureId, mapId])
+  const [saved] = useState(() => {
+    const stored = readSetting<SavedView>(viewKey)
+    return stored?.view && stored.size ? stored : null
+  })
+  const [floor, setFloor] = useState(() => readSetting<number>(floorKey) ?? 0)
+  const [scale, setScale] = useState(saved?.view.scale ?? 1)
+  // An empty map is there to be drawn on; one with rooms is more likely to be adjusted.
+  const [tool, setTool] = useState<Tool>(plan.rooms.length === 0 ? 'room' : 'select')
+  const [selection, setSelection] = useState<PlanSelection | null>(null)
+  const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
+  const [placingId, setPlacingId] = useState<string | null>(null)
+  const [trayOpen, setTrayOpen] = useState(() => !editing && isWide())
+  const [tableView, setTableView] = useLocalSetting('table-view', false)
+  const [keepAwake, setKeepAwake] = useLocalSetting('keep-awake', true)
+  const atTable = !editing && tableView
+  useWakeLock(!editing && keepAwake)
+
+  const history = useMemo(() => createMapHistory(db, mapId), [db, mapId])
+  const past = useSyncExternalStore(history.subscribe, history.getState)
+
+  // The view is saved a moment after it stops changing, and when the screen is left.
+  const latest = useRef<SavedView>(saved)
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const remember = (view: SavedView) => {
+    latest.current = view
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => writeSetting(viewKey, latest.current), 250)
+  }
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current)
+      writeSetting(viewKey, latest.current)
+    },
+    [viewKey],
+  )
+
+  const floorPlan = resolveFloor(plan, floor)
+  const items = labelItems(plan, floorPlan, t)
+  const selectedItem =
+    (editing && selection && items.find((item) => itemKey(item) === itemKey(selection))) || null
+  const selectedRoom =
+    (selectedItem?.kind === 'room' && floorPlan.rooms.find((r) => r.id === selectedItem.id)) || null
+  const selectedToken = tokens.find((token) => token.id === selectedTokenId) ?? null
+  const placing = characters.find((c) => c.id === placingId && !c.token) ?? null
+  const placedCount = characters.filter((character) => character.token).length
+
+  const rooms = roomsPerFloor(plan)
+  const floorNumbers = new Set([0, floor, ...rooms.keys(), ...tokens.map((token) => token.floor)])
+  const floors: FloorSummary[] = [...floorNumbers].map((number) => ({
+    floor: number,
+    rooms: rooms.get(number) ?? 0,
+    tokens: tokens.filter((token) => token.floor === number),
+  }))
+
+  const showFloor = (next: number) => {
+    setFloor(next)
+    writeSetting(floorKey, next)
+  }
+
+  /** Does something to the map so that it can be undone, and says so if it fails. */
+  const run = (label: string, action: () => Promise<unknown>, mergeKey?: string) =>
+    void history.run(label, action, mergeKey).catch(() => toast({ message: t('common.failed') }))
+
+  const editLabel = (edit: PlanEdit): string => {
+    switch (edit.type) {
+      case 'createRoom':
+        return t('map.history.roomAdded')
+      case 'setRoomRect':
+      case 'nudgeRoom':
+      case 'growRoom':
+        return t('map.history.roomChanged')
+      case 'renameRoom':
+        return t('map.history.roomRenamed')
+      case 'createDoor':
+        return t('map.history.doorAdded')
+      case 'createHallway':
+        return t('map.history.hallwayAdded')
+      case 'createStairs':
+        return t('map.history.stairsAdded')
+      case 'delete': {
+        const name = items.find((item) => itemKey(item) === itemKey(edit))?.label ?? ''
+        return t('map.history.deleted', { name })
+      }
+    }
+  }
+  const applyEdit = (edit: PlanEdit) => {
+    const steps = edit.type === 'nudgeRoom' || edit.type === 'growRoom'
+    run(
+      editLabel(edit),
+      () => applyPlanEdit(db, { adventureId, mapId }, edit),
+      steps ? `${edit.type}:${edit.id}` : undefined,
+    )
+  }
+
+  const nameOf = (tokenId: string) => tokens.find((token) => token.id === tokenId)?.name ?? ''
+  const place = (character: MapCharacter, at: Point) => {
+    setPlacingId(null)
+    run(t('map.history.tokenPlaced', { name: character.name }), () =>
+      placeOnMap(db, {
+        adventureId,
+        mapId,
+        kind: character.kind,
+        characterId: character.id,
+        at,
+        floor,
+      }),
+    )
+  }
+  const removeToken = (id: string) => {
+    if (id === selectedTokenId) setSelectedTokenId(null)
+    run(t('map.history.tokenRemoved', { name: nameOf(id) }), () => removePlacement(db, id))
+  }
+  const changeTokenFloor = (id: string, by: number) =>
+    run(
+      t('map.history.tokenFloor', { name: nameOf(id) }),
+      () => changePlacementFloor(db, id, by),
+      `floor:${id}`,
+    )
+
+  const selectToken = (id: string | null) => {
+    setSelectedTokenId(id)
+    if (id) {
+      setSelection(null)
+      setPlacingId(null)
+    }
+  }
+  const selectItem = (next: PlanSelection | null) => {
+    setSelection(next)
+    if (next) setSelectedTokenId(null)
+  }
+  const chooseTool = (next: Tool) => {
+    canvas.current?.cancelGesture()
+    setPlacingId(null)
+    setTool(next)
+  }
+
+  const undo = async () => {
+    const entry = await history.undo()
+    if (entry) toast({ message: t('map.history.undone', { what: entry.label }), key: 'history' })
+  }
+  const redo = async () => {
+    const entry = await history.redo()
+    if (entry) toast({ message: t('map.history.redone', { what: entry.label }), key: 'history' })
+  }
+
+  // Keys that work wherever the focus is on this screen, except while typing or in a menu.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      const typing = !!target?.closest('input, textarea, select, [role="menu"]')
+      const key = event.key.toLowerCase()
+      if (event.ctrlKey || event.metaKey) {
+        // In a text field these keys belong to the field.
+        if (typing || (key !== 'z' && key !== 'y')) return
+        event.preventDefault()
+        void (key === 'y' || event.shiftKey ? redo() : undo())
+        return
+      }
+      if (event.altKey || typing) return
+
+      if (key === 'escape') {
+        // Abandons what is being drawn, or else lets go of whatever is picked.
+        if (canvas.current?.cancelGesture()) return
+        if (placingId) setPlacingId(null)
+        else if (selectedTokenId) setSelectedTokenId(null)
+        else setSelection(null)
+      } else if (editing && /^[1-6]$/.test(key)) chooseTool(TOOLS[Number(key) - 1]!)
+      else if (key === 'f') canvas.current?.fit()
+      else if (key === '+' || key === '=') canvas.current?.zoomBy(KEY_ZOOM_FACTOR)
+      else if (key === '-') canvas.current?.zoomBy(1 / KEY_ZOOM_FACTOR)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  const lastDone = past.undo.at(-1)
+  const lastUndone = past.redo.at(-1)
+  const tray = (
+    <TokenTray
+      adventureId={adventureId}
+      characters={characters}
+      floor={floor}
+      placingId={placing?.id ?? null}
+      onPick={(character) => {
+        setPlacingId(character?.id ?? null)
+        setSelectedTokenId(null)
+      }}
+      onDrop={(character, client) => {
+        // Dropping anywhere but on the canvas cancels the drag.
+        const at = canvas.current?.clientToMap(client)
+        if (at) place(character, at)
+      }}
+      onLocate={(character) => {
+        const token = character.token!
+        showFloor(token.floor)
+        canvas.current?.centerOn(token)
+        selectToken(token.id)
+      }}
+    />
+  )
+
+  return (
+    <div className="map-screen" data-mode={mode} data-table={atTable ? '' : undefined}>
+      <header className="map-bar">
+        {!atTable && (
+          <Link className="map-back" to={paths.adventure(adventureId)}>
+            <Icon name="back" />
+            <span>{adventure.name}</span>
+          </Link>
+        )}
+        <h1>{map.name}</h1>
+        {editing ? (
+          <span className="badge">{t('map.bar.editing')}</span>
+        ) : (
+          <span className="map-bar-floor">{t('map.floor.name', { number: floor })}</span>
+        )}
+        <span className="spacer" />
+        <button
+          type="button"
+          className="labelled"
+          disabled={!lastDone}
+          aria-description={lastDone?.label}
+          title={lastDone?.label}
+          onClick={() => void undo()}
+        >
+          <Icon name="undo" />
+          <span>{t('map.bar.undo')}</span>
+        </button>
+        {editing && (
+          <button
+            type="button"
+            className="labelled"
+            disabled={!lastUndone}
+            aria-description={lastUndone?.label}
+            title={lastUndone?.label}
+            onClick={() => void redo()}
+          >
+            <Icon name="redo" />
+            <span>{t('map.bar.redo')}</span>
+          </button>
+        )}
+        {editing ? (
+          <Link className="button primary labelled" to={paths.map(adventureId, mapId)}>
+            <Icon name="play" />
+            <span>{t('map.bar.run')}</span>
+          </Link>
+        ) : atTable ? (
+          <button type="button" onClick={() => setTableView(false)}>
+            {t('map.bar.exitTableView')}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="labelled"
+              aria-pressed={trayOpen}
+              onClick={() => setTrayOpen(!trayOpen)}
+            >
+              <Icon name="tokens" />
+              <span>{t('map.tray.heading')}</span>
+            </button>
+            <Menu label={t('map.bar.more')} button={<Icon name="more" />}>
+              <Link role="menuitem" to={paths.mapEdit(adventureId, mapId)}>
+                {t('map.bar.editMap')}
+              </Link>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={false}
+                onClick={() => {
+                  setTableView(true)
+                  setPlacingId(null)
+                }}
+              >
+                {t('map.bar.tableView')}
+                <small>{t('map.bar.tableViewHint')}</small>
+              </button>
+              {wakeLockSupported && (
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={keepAwake}
+                  onClick={() => setKeepAwake(!keepAwake)}
+                >
+                  {t('map.bar.keepAwake')}
+                </button>
+              )}
+            </Menu>
+          </>
+        )}
+      </header>
+
+      <div className="map-body">
+        {editing && <ToolRail tool={tool} onChange={chooseTool} />}
+
+        <MapCanvas
+          ref={canvas}
+          mode={mode}
+          tool={tool}
+          floor={floor}
+          onFloorChange={showFloor}
+          plan={plan}
+          onEdit={applyEdit}
+          selection={selection}
+          onSelectionChange={selectItem}
+          tokens={tokens}
+          selectedTokenId={selectedToken?.id ?? null}
+          onSelectToken={selectToken}
+          placing={!!placing}
+          onPlaceAt={(at) => placing && place(placing, at)}
+          onMoveToken={(id, to) =>
+            run(t('map.history.tokenMoved', { name: nameOf(id) }), () => movePlacement(db, id, to))
+          }
+          onNudgeToken={(id, by) =>
+            run(
+              t('map.history.tokenMoved', { name: nameOf(id) }),
+              () => nudgePlacement(db, id, by),
+              `nudge:${id}`,
+            )
+          }
+          onRemoveToken={removeToken}
+          onChangeTokenFloor={changeTokenFloor}
+          initialView={saved}
+          onViewChange={(view, shownScale, size) => {
+            setScale(shownScale)
+            remember(view && { view, size })
+          }}
+        >
+          <div className="map-overlay">
+            <FloorRail floors={floors} current={floor} onChange={showFloor} canAdd={editing} />
+            {placing && (
+              <div className="map-banner" role="status">
+                <span
+                  className="swatch"
+                  data-kind={placing.kind}
+                  style={{ backgroundColor: placing.color }}
+                  aria-hidden="true"
+                />
+                <span>{t('map.placing.prompt', { name: placing.name })}</span>
+                <button type="button" onClick={() => place(placing, canvas.current!.center())}>
+                  {t('map.placing.center')}
+                </button>
+                <button type="button" onClick={() => setPlacingId(null)}>
+                  {t('common.cancel')}
+                </button>
+              </div>
+            )}
+            {selectedToken && (
+              <TokenBar
+                token={selectedToken}
+                floor={floor}
+                onChangeFloor={(by) => changeTokenFloor(selectedToken.id, by)}
+                onShowFloor={showFloor}
+                onRemove={() => removeToken(selectedToken.id)}
+                onDeselect={() => setSelectedTokenId(null)}
+              />
+            )}
+            <ZoomControls
+              scale={scale}
+              onZoom={(factor) => canvas.current?.zoomBy(factor)}
+              onFit={() => canvas.current?.fit()}
+            />
+          </div>
+        </MapCanvas>
+
+        {editing ? (
+          <aside className="map-side" aria-label={t('map.edit.panel')}>
+            <Inspector
+              tool={tool}
+              item={selectedItem}
+              room={selectedRoom}
+              floorPlan={floorPlan}
+              onEdit={applyEdit}
+              onRefuse={(message) => toast({ message, key: 'refused' })}
+              onAddRoom={() => applyEdit(roomAround(mapToCells(canvas.current!.center()), floor))}
+            />
+            <section className="tray-section" aria-label={t('map.tray.heading')}>
+              <button
+                type="button"
+                className="disclosure"
+                aria-expanded={trayOpen}
+                onClick={() => setTrayOpen(!trayOpen)}
+              >
+                <span>
+                  <strong>{t('map.tray.heading')}</strong>
+                  <small>
+                    {t('map.tray.summary', { placed: placedCount, total: characters.length })}
+                  </small>
+                </span>
+                <Icon name={trayOpen ? 'chevronUp' : 'chevronDown'} />
+              </button>
+              {trayOpen && tray}
+            </section>
+          </aside>
+        ) : (
+          trayOpen &&
+          !atTable && (
+            <aside className="map-side" aria-label={t('map.tray.heading')}>
+              <h2>{t('map.tray.heading')}</h2>
+              {tray}
+            </aside>
+          )
+        )}
+      </div>
+    </div>
+  )
+}

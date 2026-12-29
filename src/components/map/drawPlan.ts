@@ -69,6 +69,45 @@ export function drawSpaces(ctx: CanvasRenderingContext2D, { view, plan, colors }
   ctx.globalAlpha = 1
 }
 
+/** What a room goes by on the map: its number, and its name if it has one. */
+export function roomLabel(room: { number: number; name?: string }): string {
+  return room.name ? `${room.number} · ${room.name}` : String(room.number)
+}
+
+const ROOM_LABEL_FONT = '600 13px system-ui, sans-serif'
+/** Rooms that are shown smaller than this, in screen pixels, go without their label. */
+const MIN_LABELLED = { width: 28, height: 24 }
+
+/**
+ * Writes every room's number and name into its top-left corner, cut off at the
+ * room's walls. Goes over the grid and under doors, stairs and tokens.
+ */
+export function drawRoomLabels(ctx: CanvasRenderingContext2D, scene: PlanScene) {
+  const { view, plan, selection, colors } = scene
+  ctx.font = ROOM_LABEL_FONT
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'top'
+  for (const room of plan.rooms) {
+    const box = boxOf(view, room)
+    if (box.width < MIN_LABELLED.width || box.height < MIN_LABELLED.height) continue
+    const selected = selection?.kind === 'room' && selection.id === room.id
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(
+      box.x + WALL_WIDTH,
+      box.y + WALL_WIDTH,
+      box.width - WALL_WIDTH * 2,
+      box.height - WALL_WIDTH * 2,
+    )
+    ctx.clip()
+    ctx.globalAlpha = selected ? 1 : 0.85
+    ctx.fillStyle = selected ? colors.focus : colors.foreground
+    ctx.fillText(roomLabel(room), box.x + 8, box.y + 7)
+    ctx.restore()
+  }
+  ctx.globalAlpha = 1
+}
+
 /** Paints what stands on the floors: stairs and doors, the selection and the preview. */
 export function drawFixtures(ctx: CanvasRenderingContext2D, scene: PlanScene) {
   const { view, plan, selection, draft, colors } = scene

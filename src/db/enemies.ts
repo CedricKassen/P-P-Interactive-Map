@@ -1,4 +1,6 @@
+import { enemyTypeNamed } from './catalogue'
 import type { AppDatabase } from './database'
+import { collect, type Deleted } from './trash'
 
 /**
  * Enemy groups are managed implicitly: they are created when an enemy is moved
@@ -47,13 +49,53 @@ export async function removeEnemyFromGroup(db: AppDatabase, enemyId: string) {
   await db.transaction('rw', db.enemies, db.enemyGroups, () => setGroup(db, enemyId, undefined))
 }
 
-export async function deleteEnemy(db: AppDatabase, enemyId: string) {
-  await db.transaction('rw', db.enemies, db.enemyGroups, db.placements, async () => {
+/**
+ * Deletes an enemy, takes it off every map, and its group with it if it was the last in it.
+ * @returns what was deleted, for `restore`.
+ */
+export async function deleteEnemy(db: AppDatabase, enemyId: string): Promise<Deleted> {
+  return db.transaction('rw', db.enemies, db.enemyGroups, db.placements, async () => {
     const enemy = await db.enemies.get(enemyId)
-    if (!enemy) return
+    if (!enemy) return []
 
-    await db.placements.where('characterId').equals(enemyId).delete()
+    const placements = db.placements.where('characterId').equals(enemyId)
+    const deleted = await collect('placements', placements.toArray())
+    await placements.delete()
     await db.enemies.delete(enemyId)
+    deleted.push({ table: 'enemies', rows: [enemy] })
+
+    const group = enemy.groupId ? await db.enemyGroups.get(enemy.groupId) : undefined
     await deleteGroupIfEmpty(db, enemy.groupId)
+    if (group && !(await db.enemyGroups.get(group.id))) {
+      deleted.push({ table: 'enemyGroups', rows: [group] })
+    }
+    return deleted
   })
+}
+
+/**
+ * Adds an enemy of a type given by name: the type is taken from the catalogue,
+ * or added to it if it is new. One transaction, so there is never a type
+ * without its enemy or the other way round.
+ */
+export async function addEnemy(
+  db: AppDatabase,
+  enemy: { adventureId: string; name: string; color: string; typeName: string },
+): Promise<void> {
+  await db.transaction('rw', db.enemies, db.catalogue, async () => {
+    const { typeName, ...rest } = enemy
+    const typeId = await enemyTypeNamed(db, typeName)
+    await db.enemies.add({
+      id: crypto.randomUUID(),
+      ...rest,
+      typeId,
+      createdAt: new Date().toISOString(),
+    })
+  })
+}
+
+/** Names a group, or with a blank name lets it go by its number again. */
+export async function renameEnemyGroup(db: AppDatabase, groupId: string, name: string) {
+  // Setting a property to undefined deletes it.
+  await db.enemyGroups.update(groupId, { name: name.trim() || undefined })
 }

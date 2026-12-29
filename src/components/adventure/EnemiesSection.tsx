@@ -1,26 +1,47 @@
-import { useState, type DragEvent, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDatabase, useLiveRows } from '../../hooks/useDatabase'
 import {
+  addEnemy,
   addEnemyToGroup,
   addEnemyToNewGroup,
   deleteEnemy,
   removeEnemyFromGroup,
+  renameEnemyGroup,
 } from '../../db/enemies'
 import type { EnemyDocType } from '../../db/schemas/enemy'
+import { useDatabase, useLiveRows } from '../../hooks/useDatabase'
+import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
 import { useMapsByCharacter } from '../../hooks/useMapsByCharacter'
-import { ColorSwatch } from '../ColorSwatch'
+import { usePointerDrag } from '../../hooks/usePointerDrag'
+import { useToast } from '../../state/toasts'
+import { EditableName } from '../ui/EditableName'
+import { Icon } from '../ui/Icon'
+import { Menu } from '../ui/Menu'
 import { AddEnemyForm } from './AddEnemyForm'
-import { PlacedOnMaps } from './PlacedOnMaps'
+import { CharacterRow } from './CharacterRow'
+
+/** Where an enemy can be moved: a group by its id, a group yet to be made, or out of all groups. */
+const NEW_GROUP = 'new'
+const NO_GROUP = 'none'
+
+/** The place an enemy would be dropped at a window position, as marked with `data-drop`. */
+function dropTargetAt(at: { x: number; y: number }): string | null {
+  // Not there under jsdom, which has no layout.
+  const element = document.elementFromPoint?.(at.x, at.y)
+  return element?.closest<HTMLElement>('[data-drop]')?.dataset.drop ?? null
+}
 
 /**
- * Enemies of an adventure, arranged by group. Groups have no name or controls
- * of their own: an enemy joins one by being dragged onto it (or onto the
- * "new group" area) and leaves by being dragged back to the ungrouped list.
+ * Enemies of an adventure, arranged by group. A group exists as long as it has
+ * enemies: one is started by moving an enemy to "New group", and is gone when
+ * the last one leaves. An enemy is moved through its menu, or by dragging it
+ * by its handle onto a group.
  */
 export function EnemiesSection({ adventureId }: { adventureId: string }) {
   const { t } = useTranslation()
   const db = useDatabase()
+  const toast = useToast()
+  const deleteWithUndo = useDeleteWithUndo()
   const enemies = useLiveRows(
     (db) => db.enemies.where('adventureId').equals(adventureId).sortBy('name'),
     [adventureId],
@@ -32,45 +53,96 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
   const types = useLiveRows((db) => db.catalogue.where('kind').equals('enemy').sortBy('name'), [])
   const typeNames = new Map(types.map((type) => [type.id, type.name]))
   const mapsByCharacter = useMapsByCharacter(adventureId)
-  const [draggedId, setDraggedId] = useState<string | null>(null)
 
+  const named = groups.map((group, index) => ({
+    ...group,
+    label: group.name ?? t('enemies.group', { number: index + 1 }),
+  }))
   const groupIds = new Set(groups.map((group) => group.id))
   // An enemy whose group is not known (yet) is shown as ungrouped rather than hidden.
-  const ungrouped = enemies.filter((enemy) => !enemy.groupId || !groupIds.has(enemy.groupId))
+  const groupOf = (enemy: EnemyDocType) =>
+    enemy.groupId && groupIds.has(enemy.groupId) ? enemy.groupId : NO_GROUP
+  const ungrouped = enemies.filter((enemy) => groupOf(enemy) === NO_GROUP)
 
-  /** Runs `move` with the enemy currently being dragged. */
-  const onDrop = (move: (enemyId: string) => Promise<void>) => () => {
-    if (draggedId) void move(draggedId)
-    setDraggedId(null)
+  async function move(enemy: EnemyDocType, target: string | null) {
+    if (!target || target === groupOf(enemy)) return
+    const { name } = enemy
+    try {
+      if (target === NO_GROUP) {
+        await removeEnemyFromGroup(db, enemy.id)
+        toast({ message: t('enemies.ungroupedNow', { name }), key: 'enemy-moved' })
+        return
+      }
+      if (target === NEW_GROUP) await addEnemyToNewGroup(db, enemy.id)
+      else await addEnemyToGroup(db, enemy.id, target)
+      // A new group has no name yet: it goes by the number after the last.
+      const group =
+        named.find((group) => group.id === target)?.label ??
+        t('enemies.group', { number: groups.length + 1 })
+      toast({ message: t('enemies.moved', { name, group }), key: 'enemy-moved' })
+    } catch {
+      toast({ message: t('common.failed') })
+    }
   }
 
+  const { drag, handlers } = usePointerDrag<EnemyDocType>(
+    (enemy, at) => void move(enemy, dropTargetAt(at)),
+  )
+  const over = drag ? dropTargetAt(drag.at) : null
+
   const renderEnemies = (list: EnemyDocType[]) => (
-    <ul>
+    <ul className="rows">
       {list.map((enemy) => (
-        <li
+        <CharacterRow
           key={enemy.id}
-          className="enemy"
-          draggable
-          onDragStart={(event) => {
-            // Firefox only starts a drag once data has been set.
-            event.dataTransfer.setData('text/plain', enemy.name)
-            event.dataTransfer.effectAllowed = 'move'
-            setDraggedId(enemy.id)
-          }}
-          onDragEnd={() => setDraggedId(null)}
-        >
-          <ColorSwatch color={enemy.color} />
-          <span>{enemy.name}</span>
-          <span className="enemy-type">{typeNames.get(enemy.typeId)}</span>
-          <PlacedOnMaps adventureId={adventureId} maps={mapsByCharacter.get(enemy.id)} />
-          <button
-            type="button"
-            aria-label={t('common.delete', { name: enemy.name })}
-            onClick={() => void deleteEnemy(db, enemy.id)}
-          >
-            ×
-          </button>
-        </li>
+          adventureId={adventureId}
+          character={enemy}
+          maps={mapsByCharacter.get(enemy.id)}
+          onRename={(name) => db.enemies.update(enemy.id, { name })}
+          onRecolor={(color) => db.enemies.update(enemy.id, { color })}
+          onDelete={() => deleteWithUndo(enemy.name, () => deleteEnemy(db, enemy.id))}
+          before={
+            // For pointers only: the menu does the same for keyboards and screen readers.
+            <span
+              className="drag-handle"
+              title={t('enemies.dragLabel', { name: enemy.name })}
+              aria-hidden="true"
+              {...handlers(enemy)}
+            >
+              <Icon name="grip" />
+            </span>
+          }
+          detail={<span className="enemy-type">{typeNames.get(enemy.typeId)}</span>}
+          actions={
+            <Menu
+              label={t('enemies.moveLabel', { name: enemy.name })}
+              button={<Icon name="group" />}
+            >
+              {named.map((group) => (
+                <button
+                  key={group.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={groupOf(enemy) === group.id}
+                  onClick={() => void move(enemy, group.id)}
+                >
+                  {group.label}
+                </button>
+              ))}
+              <button type="button" role="menuitem" onClick={() => void move(enemy, NEW_GROUP)}>
+                {t('enemies.newGroup')}
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={groupOf(enemy) === NO_GROUP}
+                onClick={() => void move(enemy, NO_GROUP)}
+              >
+                {t('enemies.noGroup')}
+              </button>
+            </Menu>
+          }
+        />
       ))}
     </ul>
   )
@@ -78,50 +150,56 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
   return (
     <section aria-labelledby="enemies-heading">
       <h3 id="enemies-heading">{t('enemies.heading')}</h3>
-      <AddEnemyForm
-        types={types}
-        onAdd={(enemy) =>
-          db.enemies.add({
-            id: crypto.randomUUID(),
-            adventureId,
-            ...enemy,
-            createdAt: new Date().toISOString(),
-          })
-        }
-      />
-
       {enemies.length === 0 ? (
-        <p>{t('enemies.empty')}</p>
+        <p className="hint">{t('enemies.empty')}</p>
       ) : (
         <div className="enemy-groups">
-          <DropZone
-            label={t('enemies.ungrouped')}
-            unboxed
-            active={draggedId !== null}
-            onDrop={onDrop((enemyId) => removeEnemyFromGroup(db, enemyId))}
-          >
-            {renderEnemies(ungrouped)}
-          </DropZone>
-
-          {groups.map((group, index) => (
+          {named.map((group) => (
             <DropZone
               key={group.id}
-              label={t('enemies.group', { number: index + 1 })}
-              active={draggedId !== null}
-              onDrop={onDrop((enemyId) => addEnemyToGroup(db, enemyId, group.id))}
+              target={group.id}
+              label={group.label}
+              over={over}
+              heading={
+                <EditableName
+                  name={group.label}
+                  initial={group.name ?? ''}
+                  allowBlank
+                  onRename={(name) => renameEnemyGroup(db, group.id, name)}
+                >
+                  <h4>{group.label}</h4>
+                </EditableName>
+              }
             >
               {renderEnemies(enemies.filter((enemy) => enemy.groupId === group.id))}
             </DropZone>
           ))}
 
-          <DropZone
-            label={t('enemies.newGroup')}
-            onlyWhileDragging
-            active={draggedId !== null}
-            onDrop={onDrop((enemyId) => addEnemyToNewGroup(db, enemyId))}
-          >
-            <p>{t('enemies.newGroupHint')}</p>
-          </DropZone>
+          {(ungrouped.length > 0 || drag) && (
+            <DropZone
+              target={NO_GROUP}
+              label={t('enemies.ungrouped')}
+              over={over}
+              heading={groups.length > 0 && <h4>{t('enemies.noGroup')}</h4>}
+              unboxed={groups.length === 0}
+            >
+              {renderEnemies(ungrouped)}
+            </DropZone>
+          )}
+
+          {drag && (
+            <DropZone target={NEW_GROUP} label={t('enemies.newGroup')} over={over}>
+              <p>{t('enemies.newGroupHint')}</p>
+            </DropZone>
+          )}
+        </div>
+      )}
+      <AddEnemyForm types={types} onAdd={(enemy) => addEnemy(db, { adventureId, ...enemy })} />
+
+      {drag && (
+        <div className="map-drag-ghost" style={{ left: drag.at.x, top: drag.at.y }}>
+          <span className="swatch" data-kind="enemy" style={{ backgroundColor: drag.item.color }} />
+          <span>{drag.item.name}</span>
         </div>
       )}
     </section>
@@ -129,46 +207,27 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
 }
 
 type DropZoneProps = {
+  /** What `data-drop` says: where an enemy let go here is moved to. */
+  target: string
   label: string
-  /** Whether an enemy is being dragged, i.e. whether a drop is possible. */
-  active: boolean
-  /**
-   * Hides the zone until an enemy is dragged. It keeps its space while hidden,
-   * so the list does not jump under the pointer when a drag starts.
-   */
-  onlyWhileDragging?: boolean
-  /** Draws no box around the zone; it only lights up while an enemy is dragged over it. */
+  /** The target the dragged enemy is over, if any. */
+  over: string | null
+  heading?: ReactNode
+  /** Draws no box around the zone unless an enemy is dragged over it. */
   unboxed?: boolean
-  onDrop: () => void
   children: ReactNode
 }
 
-function DropZone({ label, active, onlyWhileDragging, unboxed, onDrop, children }: DropZoneProps) {
-  const [over, setOver] = useState(false)
-
-  // Without preventDefault on dragover the browser refuses the drop.
-  const allowDrop = (event: DragEvent) => {
-    if (!active) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'move'
-    setOver(true)
-  }
-
+function DropZone({ target, label, over, heading, unboxed, children }: DropZoneProps) {
   return (
     <div
       role="group"
       aria-label={label}
       className={unboxed ? 'drop-zone drop-zone-unboxed' : 'drop-zone'}
-      style={onlyWhileDragging && !active ? { visibility: 'hidden' } : undefined}
-      data-over={over && active ? '' : undefined}
-      onDragOver={allowDrop}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault()
-        setOver(false)
-        onDrop()
-      }}
+      data-drop={target}
+      data-over={over === target ? '' : undefined}
     >
+      {heading && <div className="drop-zone-heading">{heading}</div>}
       {children}
     </div>
   )

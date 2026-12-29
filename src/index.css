@@ -1,28 +1,138 @@
+/*
+ * One dark look for the whole app: slate surfaces, light text, and a single
+ * amber accent that marks what is active, selected or being edited.
+ */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  --ground: #14161a;
+  --panel: #1c1f25;
+  --raised: #2a2f38;
+  --line: #2c313a;
+  --text: #e8eaed;
+  --muted: #9aa3b2;
+  --accent: #f2b54a;
+  --on-accent: #14161a;
+  --danger: #e5484d;
+  /* Text in the danger colour, light enough to read on the dark surfaces. */
+  --danger-text: #ff8b8f;
+  /* Outlines of things that can be dropped on or filled in. */
+  --line-strong: #4a5160;
+  /* Secondary text that still has to be read, on panels. */
+  --soft: #c3cad6;
+  /* The least a control measures, so that a finger hits it. In pixels: the root font is 15px. */
+  --target: 44px;
+  --shadow: 0 0.75rem 2rem rgb(0 0 0 / 50%);
+  /* Fonts that are already on the device: the app must look the same offline. */
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 15px;
   line-height: 1.5;
+  color: var(--text);
+  background: var(--ground);
 }
 
 body {
   margin: 0;
 }
 
-main {
-  max-width: 40rem;
+.page {
+  max-width: 62rem;
   margin: 0 auto;
-  padding: 1.5rem;
+  /* Room at the bottom, so the last of a page can be scrolled clear of a message. */
+  padding: 0 1.5rem 6rem;
 }
 
-header {
+.page-header {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  align-items: baseline;
-  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--line);
 }
 
-ul {
+.page-header h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.page-header nav {
+  display: flex;
+  flex: 1;
+  gap: 1rem;
+}
+
+h1,
+h2,
+h3 {
+  font-family: 'Space Grotesk', Inter, system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h2 {
+  margin-block: 0.75rem;
+  font-size: 1.4rem;
+}
+
+h3 {
+  margin-block: 1.25rem 0.5rem;
+  font-size: 1.05rem;
+}
+
+a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+a:hover,
+main li > a:not(.button) {
+  color: var(--text);
+}
+
+main li > a:not(.button):hover {
+  color: var(--accent);
+}
+
+button,
+input,
+select {
+  box-sizing: border-box;
+  /* Big enough to hit with a finger. */
+  min-height: var(--target);
+  padding: 0 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--raised);
+}
+
+input,
+select {
+  background: var(--panel);
+}
+
+input[type='color'] {
+  width: var(--target);
+  padding: 0.25rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+ul,
+ol {
   padding: 0;
   list-style: none;
 }
@@ -30,34 +140,27 @@ ul {
 li {
   display: flex;
   gap: 0.5rem;
+  align-items: center;
   margin-block: 0.25rem;
 }
 
-h1 a {
-  color: inherit;
-  text-decoration: none;
+h1 a,
+h1 a:hover {
+  color: var(--text);
 }
 
 .breadcrumbs {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.93rem;
 }
 
 .breadcrumbs li::after {
-  content: '›';
-}
-
-.pwa-status {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-  background: Canvas;
+  content: '/';
+  color: var(--muted);
+  opacity: 0.6;
 }
 
 form {
@@ -67,191 +170,13 @@ form {
   align-items: center;
 }
 
-.color-swatch {
-  width: 1rem;
-  height: 1rem;
-  align-self: center;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-
 .enemy-type {
-  opacity: 0.7;
+  color: var(--muted);
 }
 
 nav a[aria-current='page'] {
-  font-weight: 700;
-}
-
-.enemy {
-  cursor: grab;
-}
-
-.enemy-groups {
-  display: grid;
-  gap: 0.5rem;
-  margin-block: 1rem;
-}
-
-.drop-zone {
-  min-height: 2rem;
-  padding: 0.25rem 0.75rem;
-  border: 1px dashed color-mix(in srgb, currentColor 40%, transparent);
-  border-radius: 0.5rem;
-}
-
-.drop-zone-unboxed {
-  padding-inline: 0;
-  border-color: transparent;
-}
-
-.drop-zone[data-over] {
-  border-style: solid;
-  border-color: Highlight;
-  background: color-mix(in srgb, Highlight 15%, transparent);
-}
-
-/* The map page uses the full window width. */
-main:has(.map-page) {
-  max-width: none;
-}
-
-.map-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 16rem;
-  gap: 1rem;
-  align-items: start;
-}
-
-@media (max-width: 48rem) {
-  .map-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.map-canvas {
-  position: relative;
-  /* Fills what the window has left below the page header, so the page need not scroll. */
-  height: calc(100dvh - 18rem);
-  min-height: 20rem;
-  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-  border-radius: 0.5rem;
-  overflow: hidden;
-}
-
-.map-canvas canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: grab;
-  /* Panning and pinching are handled by the canvas, not by the browser. */
-  touch-action: none;
-  user-select: none;
-  /* Not styling as such: the painting code reads these three colours from here. */
-  color: CanvasText;
-  background-color: Canvas;
-  /* Highlight itself is too dark to see on a dark canvas. */
-  outline: 0 solid light-dark(#1d4ed8, #93c5fd);
-}
-
-.map-drop-zones {
-  position: absolute;
-  top: 0.5rem;
-  left: 50%;
-  display: flex;
-  gap: 0.5rem;
-  width: max-content;
-  max-width: calc(100% - 1rem);
-  /* The canvas keeps receiving the drag; these are only target areas. */
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-.map-drop-zone {
-  padding: 0.75rem 1rem;
-  border: 2px dashed currentColor;
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, Canvas 85%, transparent);
-}
-
-.map-drop-zone[data-over] {
-  border-style: solid;
-  border-color: Highlight;
-  background: color-mix(in srgb, Highlight 25%, Canvas);
-}
-
-.map-drop-zone[data-zone='trash'][data-over] {
-  border-color: #dc2626;
-  background: color-mix(in srgb, #dc2626 25%, Canvas);
-}
-
-.map-edit {
-  position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  align-items: center;
-  max-width: calc(100% - 1rem);
-  /* Only the controls themselves take the pointer away from the canvas. */
-  pointer-events: none;
-}
-
-.map-edit > * {
-  pointer-events: auto;
-}
-
-.map-edit [role='toolbar'] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
-.map-edit button[aria-pressed='true'] {
-  border-color: Highlight;
-  background: Highlight;
-  color: HighlightText;
-}
-
-.map-edit .map-edit-delete {
-  margin-left: 0.5rem;
-}
-
-.map-edit p {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 0.875em;
-  pointer-events: none;
-  /* Readable on top of whatever is drawn underneath. */
-  text-shadow:
-    0 0 2px Canvas,
-    0 0 4px Canvas;
-}
-
-.map-floor {
-  position: absolute;
-  bottom: 0.5rem;
-  left: 0.5rem;
-  display: flex;
-  gap: 0.25rem;
-  align-items: center;
-}
-
-.map-floor output {
-  min-width: 5rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, Canvas 85%, transparent);
-  text-align: center;
-}
-
-.map-zoom {
-  position: absolute;
-  right: 0.5rem;
-  bottom: 0.5rem;
-  display: flex;
-  gap: 0.25rem;
+  color: var(--text);
+  font-weight: 600;
 }
 
 .placed-on-maps {
@@ -266,23 +191,1155 @@ main:has(.map-page) {
   margin: 0;
 }
 
-.map-character-draggable {
+/* ---------- The list pages: adventures, one adventure, the catalogue ---------- */
+
+h4 {
+  margin: 0;
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+
+/* Says what belongs in a place that is still empty. */
+.hint,
+.form-hint {
+  margin-block: 0.5rem;
+  color: var(--soft);
+}
+
+.form-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.87rem;
+}
+
+.form-hint[role='alert'] {
+  color: var(--danger-text);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--danger-text);
+}
+
+/* A control that only shows itself as one when it is pointed at or focused. */
+.quiet {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.quiet:hover,
+.quiet:focus-visible {
+  color: var(--text);
+}
+
+.name-field {
+  flex: 1;
+  min-width: 8rem;
+  max-width: 24rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: stretch;
+  margin: 0;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--panel);
+}
+
+.card-title {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.card-title .menu {
+  margin-left: auto;
+}
+
+a.card-name {
+  /* The whole width of the title is the link: a large thing to hit. */
+  flex: 1;
+  min-width: 0;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: 'Space Grotesk', Inter, system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+a.card-name:hover {
+  color: var(--accent);
+}
+
+.card-meta {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.card > a.button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.map-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+}
+
+.map-card {
+  flex-direction: row;
+  gap: 0.875rem;
+}
+
+.map-preview {
+  flex: none;
+  align-self: center;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--ground);
+  color: var(--text);
+  outline-color: var(--accent);
+}
+
+.card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.card-body .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.menu [role^='menuitem'].danger {
+  color: var(--danger-text);
+}
+
+.rows {
+  max-width: 40rem;
+  margin-block: 0.5rem;
+}
+
+.row {
+  gap: 0.25rem;
+  margin: 0;
+  padding-block: 0.125rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.row-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  align-items: center;
+  min-width: 0;
+  padding-left: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+/* The colour is its own picker: round, like the token it colours. */
+input[type='color'].row-color {
+  flex: none;
+  padding: 0.625rem;
+  border-color: transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='color'].row-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type='color'].row-color::-webkit-color-swatch {
+  border: 2px solid var(--text);
+  border-radius: 50%;
+}
+
+input[type='color'].row-color::-moz-color-swatch {
+  border: 2px solid var(--text);
+  border-radius: 50%;
+}
+
+.drag-handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  min-height: var(--target);
+  color: var(--muted);
   cursor: grab;
-  /* The drag is handled by the list, not taken by the browser as a scroll. */
+  /* A touch that starts here drags the enemy rather than scrolling the page. */
+  touch-action: none;
+  /* And a mouse press drags it rather than starting to select text. */
+  user-select: none;
+}
+
+.enemy-groups {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin-block: 0.5rem;
+}
+
+.enemy-groups .rows {
+  margin: 0;
+}
+
+.enemy-groups .row:last-child {
+  border-bottom: 0;
+}
+
+.drop-zone {
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+}
+
+.drop-zone > p {
+  margin: 0.5rem;
+  color: var(--soft);
+}
+
+.drop-zone-heading {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-height: var(--target);
+  padding-left: 0.375rem;
+  color: var(--soft);
+}
+
+.drop-zone-unboxed {
+  padding-inline: 0;
+  border-color: transparent;
+}
+
+.drop-zone[data-over] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.hub-title {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+/* The forms that add something: each label above its field, the button level with the fields. */
+.page section > form {
+  align-items: flex-end;
+  max-width: 40rem;
+  margin-block: 0.75rem;
+}
+
+.page section > form label {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.page section > form label input {
+  width: 100%;
+  font-size: 1rem;
+}
+
+.row .menu > button {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.row .menu > button:hover,
+.row .menu > button[aria-expanded='true'] {
+  color: var(--text);
+}
+
+/* Players and enemies side by side where there is room for both. */
+.cast {
+  display: grid;
+  gap: 0 2rem;
+}
+
+@media (min-width: 56rem) {
+  .cast {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.setup {
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+}
+
+.setup h3 {
+  margin-block: 0.5rem;
+}
+
+.setup ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin-block: 0.5rem;
+}
+
+.setup li[data-done] {
+  color: var(--muted);
+}
+
+.setup-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+  font-size: 0.8rem;
+}
+
+.first-run {
+  max-width: 38rem;
+}
+
+.first-run-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  align-items: flex-start;
+  margin-block: 1.25rem;
+}
+
+.first-run-sample small {
+  color: var(--soft);
+}
+
+dialog.confirm {
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+dialog.confirm::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+dialog.confirm h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.confirm-actions .danger {
+  border-color: var(--danger-text);
+}
+
+@media (max-width: 40rem) {
+  .page {
+    padding-inline: 1rem;
+  }
+
+  .map-card {
+    flex-direction: column;
+  }
+
+  .map-preview {
+    align-self: flex-start;
+  }
+}
+
+/* ---------- Shared pieces ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  flex: none;
+}
+
+/* A link that is an action, like "Run session". */
+a.button {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: var(--text);
+}
+
+a.button:hover {
+  background: var(--raised);
+}
+
+/* The one thing on a screen that is most likely wanted next. */
+a.button.primary,
+button.primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+button.danger {
+  color: var(--danger-text);
+}
+
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.55;
+}
+
+button:disabled:hover {
+  background: transparent;
+}
+
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  padding: 0;
+}
+
+/* A button with an icon and a word. Where space is short the word goes (see below). */
+.labelled {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.badge {
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The colour of a player (round) or an enemy (a diamond), as on the map. */
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+}
+
+.swatch[data-kind='enemy'] {
+  border-radius: 0;
+  transform: rotate(45deg) scale(0.82);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  font-size: 1rem;
+}
+
+.menu {
+  position: relative;
+}
+
+.menu [role='menu'] {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 13rem;
+  max-width: min(20rem, calc(100vw - 1.5rem));
+  padding: 0.375rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.625rem;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.menu [role^='menuitem'] {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--target);
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  color: var(--text);
+  text-align: left;
+}
+
+.menu [role^='menuitem']:hover {
+  background: var(--line-strong);
+}
+
+.menu [role^='menuitem'] small {
+  color: var(--soft);
+  font-size: 0.82rem;
+}
+
+.menu [aria-checked='true']::before {
+  content: '✓';
+  position: absolute;
+  right: 0.875rem;
+  color: var(--accent);
+}
+
+/*
+ * Messages about what just happened. On the list pages at the bottom, clear of
+ * what was just pressed; on the map screens below the bar, where no control of
+ * the map lies.
+ */
+.toaster {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+body:has(.map-screen) .toaster {
+  top: 4.25rem;
+  bottom: auto;
+}
+
+.toast {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.25rem 0.25rem 0.25rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.toast .icon-button {
+  border-color: transparent;
+  color: var(--soft);
+}
+
+.toast-action {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- The map screens ---------- */
+
+/* The whole window: a bar, and below it the map with what belongs beside it. */
+.map-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.map-bar {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.map-bar h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.15rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-back {
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  max-width: 14rem;
+  min-height: var(--target);
+  padding: 0 0.625rem 0 0.375rem;
+  border-radius: 0.5rem;
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.map-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-bar-floor {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.map-bar .spacer {
+  flex: 1;
+}
+
+.map-bar button[aria-pressed='true'] {
+  border-color: var(--line-strong);
+  background: var(--raised);
+}
+
+.map-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.map-surface {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* What lies over the map arranges itself by the map's width, not the window's. */
+  container-type: inline-size;
+}
+
+.map-surface canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  /* Panning and pinching are handled by the canvas, not by the browser. */
   touch-action: none;
   user-select: none;
+  /*
+   * Not styling as such: the painting code reads these three colours from here,
+   * for what is drawn, what is behind it, and what is selected or has focus.
+   */
+  color: var(--text);
+  background-color: #181b20;
+  outline: 0 solid var(--accent);
+}
+
+/* Floors on the left, zoom on the right, and between them what is selected. */
+.map-overlay {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  display: grid;
+  grid-template-areas: 'floors bar zoom';
+  grid-template-columns: auto 1fr auto;
+  gap: 0.5rem;
+  align-items: end;
+  /* The map stays reachable between the controls. */
+  pointer-events: none;
+}
+
+.map-overlay > * {
+  pointer-events: auto;
+}
+
+@container (max-width: 54rem) {
+  .map-overlay {
+    grid-template-areas:
+      'bar bar bar'
+      'floors . zoom';
+  }
+}
+
+.floor-rail,
+.map-zoom,
+.token-bar,
+.map-banner {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--panel);
+}
+
+.floor-rail button,
+.map-zoom button,
+.token-bar button,
+.map-banner button {
+  border-color: transparent;
+  border-radius: 0.44rem;
+  font-weight: 500;
+}
+
+.floor-rail {
+  grid-area: floors;
+  flex-direction: column;
+  align-items: stretch;
+  max-height: 60cqh;
+  overflow-y: auto;
+}
+
+.floor-rail button {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 4rem;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+}
+
+.floor-rail strong {
+  min-width: 1.25rem;
+  font-size: 1.1rem;
+}
+
+.floor-rail button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+
+.floor-rooms {
+  font-size: 0.87rem;
+}
+
+.floor-tokens {
+  display: inline-flex;
+  gap: 0.2rem;
+  align-items: center;
+}
+
+.floor-tokens .swatch {
+  width: 0.5rem;
+  height: 0.5rem;
+  /* Told apart from either button colour, whatever the token's own. */
+  outline: 1px solid var(--muted);
+}
+
+.floor-rail .floor-add {
+  border: 1px dashed var(--line-strong);
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.map-zoom {
+  grid-area: zoom;
+}
+
+.map-zoom output {
+  min-width: 3rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.token-bar {
+  grid-area: bar;
+  flex-wrap: wrap;
+  justify-content: center;
+  justify-self: center;
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+
+.token-bar-name {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0 0.625rem;
+}
+
+.token-bar button {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  background: var(--raised);
+}
+
+.token-bar .icon-button {
+  background: transparent;
+}
+
+/*
+ * Said while someone is waiting to be placed. It takes the place of the token
+ * bar (there is never both), which keeps the top of the map free for messages.
+ */
+.map-banner {
+  grid-area: bar;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  justify-content: center;
+  justify-self: center;
+  padding-left: 0.875rem;
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+
+.map-banner button {
+  background: var(--raised);
+}
+
+.tool-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.tool-rail button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  min-height: 3.75rem;
+  padding: 0.375rem 0.25rem;
+  border-color: transparent;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.tool-rail button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+
+.tool-rail kbd {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.4rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* Number keys are of no use where there is no keyboard. */
+@media (hover: none) {
+  .tool-rail kbd {
+    display: none;
+  }
+}
+
+.map-side {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  flex-direction: column;
+  gap: 1rem;
+  width: 17.5rem;
+  padding: 0.875rem;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.map-side h2,
+.map-side h3 {
+  margin: 0;
+}
+
+.map-side h2 {
+  font-size: 1.05rem;
+}
+
+.map-side h3 {
+  color: var(--soft);
+  font-family: inherit;
+  font-size: 0.87rem;
+}
+
+.map-side p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+
+.inspector,
+.inspector-add,
+.token-tray,
+.token-tray section,
+.tray-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.inspector > button {
+  align-self: start;
+  text-align: left;
+}
+
+.inspector > p {
+  color: var(--soft);
+  font-size: 0.93rem;
+}
+
+.steppers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.stepper > div {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+}
+
+.stepper button {
+  border-color: transparent;
+  font-size: 1.2rem;
+}
+
+.stepper output {
+  flex: 1;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: end;
+}
+
+.button-row > span {
+  flex: 1 1 100%;
+  font-size: 0.87rem;
+}
+
+.button-row > button,
+.button-row > .field {
+  flex: 1;
+  padding-inline: 0.375rem;
+}
+
+.button-row > .field {
+  flex: 2 1 8rem;
+  padding: 0;
+}
+
+.disclosure {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.25rem;
+  text-align: left;
+}
+
+.disclosure > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.disclosure small {
+  color: var(--muted);
+}
+
+.token-tray ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.token-tray li {
+  margin: 0;
+}
+
+.tray-item {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  width: 100%;
+  border-color: transparent;
+  text-align: left;
+}
+
+.tray-item small {
+  margin-left: auto;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--raised);
+  color: var(--soft);
+}
+
+.tray-item-unplaced {
+  border: 1px dashed var(--line-strong);
+  cursor: grab;
+  /* A drag across starts on the item; a swipe along the list still scrolls it. */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.tray-item-unplaced[aria-pressed='true'] {
+  border: 2px solid var(--accent);
+  background: var(--raised);
 }
 
 .map-drag-ghost {
   position: fixed;
-  z-index: 1;
+  z-index: 6;
   display: flex;
   gap: 0.5rem;
   padding: 0.25rem 0.5rem;
-  border: 1px solid currentColor;
+  align-items: center;
+  border: 1px solid var(--accent);
   border-radius: 0.5rem;
-  background: Canvas;
+  background: var(--panel);
   /* Lets the pointer "see through" to what is underneath. */
   pointer-events: none;
   transform: translate(0.75rem, 0.75rem);
+}
+
+/*
+ * Without room for a panel beside the map (phones, a tablet held upright),
+ * the tools go above it and the panel below, and the names in lists run across.
+ */
+@media (max-width: 55.99rem) {
+  .map-body {
+    flex-direction: column;
+  }
+
+  .tool-rail {
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  /* All six side by side, also on a phone: a tool that has to be scrolled to is not found. */
+  .tool-rail button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    min-height: 3.5rem;
+    padding-inline: 0.125rem;
+    font-size: 0.74rem;
+    line-height: 1.15;
+  }
+
+  .map-side {
+    width: auto;
+    max-height: 38dvh;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .token-tray ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .tray-item {
+    width: auto;
+    border-color: var(--line);
+  }
+}
+
+/* On a phone the bar keeps its icons and drops their words. */
+@media (max-width: 40rem) {
+  .map-bar .labelled span,
+  .map-back span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .map-bar .labelled {
+    justify-content: center;
+    width: var(--target);
+    padding: 0;
+  }
+
+  .map-back {
+    padding: 0 0.625rem;
+  }
+
+  .map-zoom output,
+  .map-bar .badge {
+    display: none;
+  }
 }

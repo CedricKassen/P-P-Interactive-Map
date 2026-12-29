@@ -9,9 +9,11 @@ import {
   type PlanRoom,
 } from './plan'
 
+let numbered = 0
 const room = (id: string, x: number, y: number, width: number, height: number, floor = 0) => ({
   id,
   floor,
+  number: ++numbered,
   x,
   y,
   width,

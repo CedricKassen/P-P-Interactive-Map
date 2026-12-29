@@ -1,38 +1,33 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { useToast } from '../state/toasts'
 
 /** Registers the service worker and tells the user about offline/update state. */
 export function PwaStatus() {
   const { t } = useTranslation()
+  const toast = useToast()
   const {
-    offlineReady: [offlineReady, setOfflineReady],
-    needRefresh: [needRefresh, setNeedRefresh],
+    offlineReady: [offlineReady],
+    needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW()
 
-  if (!offlineReady && !needRefresh) return null
+  // Said once and gone by itself: nothing needs doing about it.
+  useEffect(() => {
+    if (offlineReady) toast({ message: t('pwa.offlineReady'), key: 'pwa' })
+  }, [offlineReady, t, toast])
 
-  return (
-    <div className="pwa-status" role="status">
-      {needRefresh ? (
-        <>
-          <span>{t('pwa.updateAvailable')}</span>
-          <button type="button" onClick={() => void updateServiceWorker()}>
-            {t('pwa.reload')}
-          </button>
-        </>
-      ) : (
-        <span>{t('pwa.offlineReady')}</span>
-      )}
-      <button
-        type="button"
-        onClick={() => {
-          setOfflineReady(false)
-          setNeedRefresh(false)
-        }}
-      >
-        {t('pwa.dismiss')}
-      </button>
-    </div>
-  )
+  // Stays until answered: the new version only arrives with a reload.
+  useEffect(() => {
+    if (!needRefresh) return
+    toast({
+      message: t('pwa.updateAvailable'),
+      key: 'pwa',
+      sticky: true,
+      action: { label: t('pwa.reload'), run: () => void updateServiceWorker() },
+    })
+  }, [needRefresh, t, toast, updateServiceWorker])
+
+  return null
 }

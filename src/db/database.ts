@@ -69,6 +69,18 @@ export async function createDatabase({
 }: CreateDatabaseOptions = {}): Promise<AppDatabase> {
   const db = new Dexie(name) as AppDatabase
   db.version(1).stores(STORES_V1)
+  // Rooms get a number of their own (see `RoomDocType`): until now it was their
+  // place in the order of creation, so that order is what they are numbered by.
+  db.version(2).upgrade(async (tx) => {
+    const rooms = await tx.table<RoomDocType>('rooms').toArray()
+    rooms.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    const last = new Map<string, number>()
+    for (const room of rooms) {
+      const number = (last.get(room.mapId) ?? 0) + 1
+      last.set(room.mapId, number)
+      await tx.table('rooms').update(room.id, { number })
+    }
+  })
   await db.open()
   return db
 }

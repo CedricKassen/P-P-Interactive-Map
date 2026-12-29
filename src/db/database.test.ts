@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { Dexie } from 'dexie'
 import { deleteAdventure } from './adventures'
 import { deleteCatalogueEntry } from './catalogue'
 import { createDatabase, type AppDatabase } from './database'
-import { addEnemyToGroup, addEnemyToNewGroup, deleteEnemy, removeEnemyFromGroup } from './enemies'
+import {
+  addEnemy,
+  addEnemyToGroup,
+  addEnemyToNewGroup,
+  deleteEnemy,
+  removeEnemyFromGroup,
+  renameEnemyGroup,
+} from './enemies'
 import { deleteMap } from './maps'
 import { applyPlanEdit, type PlanEdit } from './plan'
 import {
@@ -13,6 +21,7 @@ import {
   removeFromMap,
 } from './placements'
 import { deletePlayer } from './players'
+import { countDeleted, restore } from './trash'
 
 let db: AppDatabase
 
@@ -136,12 +145,12 @@ test('a catalogue entry cannot be deleted while an enemy uses it', async () => {
   ])
   await db.enemies.add({ id: 'e1', adventureId: 'a1', ...goblin, createdAt })
 
-  expect(await deleteCatalogueEntry(db, 't1')).toBe(false)
-  expect(await deleteCatalogueEntry(db, 'i1')).toBe(true)
+  expect(await deleteCatalogueEntry(db, 't1')).toBeNull()
+  expect(await deleteCatalogueEntry(db, 'i1')).toHaveLength(1)
   expect(await ids(db.catalogue)).toEqual(['t1'])
 
   await deleteEnemy(db, 'e1')
-  expect(await deleteCatalogueEntry(db, 't1')).toBe(true)
+  expect(await deleteCatalogueEntry(db, 't1')).toHaveLength(1)
 })
 
 test('a character is placed once per map and can be on several maps', async () => {
@@ -275,4 +284,158 @@ test('deleting a map or an adventure deletes what is drawn on its maps', async (
   await deleteAdventure(db, 'a1')
   expect(await mapIds(db.rooms)).toEqual(['m3'])
   expect(await mapIds(db.connections)).toEqual(['m3'])
+})
+
+test('rooms stored before they had numbers are numbered per map, in the order they were made', async () => {
+  // The database as the first version of the app left it.
+  const name = `test-${crypto.randomUUID()}`
+  const old = new Dexie(name)
+  old.version(1).stores({
+    catalogue: 'id, [kind+name]',
+    adventures: 'id, name',
+    maps: 'id, [adventureId+name]',
+    players: 'id, [adventureId+name]',
+    enemies: 'id, [adventureId+name], groupId, typeId',
+    enemyGroups: 'id, [adventureId+createdAt]',
+    placements: 'id, adventureId, mapId, characterId',
+    rooms: 'id, adventureId, mapId',
+    connections: 'id, adventureId, mapId, roomId, toRoomId',
+  })
+  const room = (id: string, mapId: string, createdAt: string) => ({
+    id,
+    adventureId: 'a1',
+    mapId,
+    floor: 0,
+    x: 0,
+    y: 0,
+    width: 2,
+    height: 2,
+    createdAt,
+  })
+  await old
+    .table('rooms')
+    .bulkAdd([
+      room('late', 'm1', '2026-03-01T10:00:00.000Z'),
+      room('early', 'm1', '2026-01-01T10:00:00.000Z'),
+      room('middle', 'm1', '2026-02-01T10:00:00.000Z'),
+      room('other', 'm2', '2026-02-15T10:00:00.000Z'),
+    ])
+  await old.table('enemyGroups').add({ id: 'g1', adventureId: 'a1', createdAt })
+  old.close()
+
+  const upgraded = await createDatabase({ name })
+  try {
+    const numbers = Object.fromEntries(
+      (await upgraded.rooms.toArray()).map((r) => [r.id, r.number]),
+    )
+    expect(numbers).toEqual({ early: 1, middle: 2, late: 3, other: 1 })
+    // Nothing else was touched, and the next room continues the count.
+    expect(await upgraded.enemyGroups.get('g1')).toEqual({ id: 'g1', adventureId: 'a1', createdAt })
+    await applyPlanEdit(
+      upgraded,
+      { adventureId: 'a1', mapId: 'm1' },
+      { type: 'createRoom', floor: 0, rect: { x: 5, y: 5, width: 1, height: 1 } },
+    )
+    expect(
+      (await upgraded.rooms.where('mapId').equals('m1').toArray()).map((r) => r.number).sort(),
+    ).toEqual([1, 2, 3, 4])
+  } finally {
+    await upgraded.delete()
+  }
+})
+
+test('a room keeps its number when others are deleted, and can be named and unnamed', async () => {
+  const onMap = { adventureId: 'a1', mapId: 'm1' }
+  const make = (x: number): PlanEdit => ({
+    type: 'createRoom',
+    floor: 0,
+    rect: { x, y: 0, width: 1, height: 1 },
+  })
+  await applyPlanEdit(db, onMap, make(0))
+  await applyPlanEdit(db, onMap, make(2))
+  const [first, second] = await db.rooms.toCollection().sortBy('number')
+  await applyPlanEdit(db, onMap, { type: 'delete', kind: 'room', id: first!.id })
+  await applyPlanEdit(db, onMap, make(4))
+  expect((await db.rooms.toCollection().sortBy('number')).map((r) => r.number)).toEqual([2, 3])
+
+  await applyPlanEdit(db, onMap, { type: 'renameRoom', id: second!.id, name: '  Vault ' })
+  expect((await db.rooms.get(second!.id))?.name).toBe('Vault')
+  await applyPlanEdit(db, onMap, { type: 'renameRoom', id: second!.id, name: ' ' })
+  expect(await db.rooms.get(second!.id)).not.toHaveProperty('name')
+})
+
+test('what a delete took away can be put back exactly: an adventure with everything in it', async () => {
+  await db.adventures.add({ id: 'a1', name: 'Lost Mine', createdAt })
+  await db.maps.add({ id: 'm1', adventureId: 'a1', name: 'Map', createdAt })
+  await db.players.add({ id: 'p1', adventureId: 'a1', ...hero, createdAt })
+  await db.enemies.add({ id: 'e1', adventureId: 'a1', ...goblin, createdAt })
+  await addEnemyToNewGroup(db, 'e1')
+  await placeOnMap(db, {
+    adventureId: 'a1',
+    mapId: 'm1',
+    kind: 'player',
+    characterId: 'p1',
+    at: { x: 1, y: 2 },
+  })
+  await applyPlanEdit(
+    db,
+    { adventureId: 'a1', mapId: 'm1' },
+    { type: 'createRoom', floor: 0, rect: { x: 0, y: 0, width: 2, height: 2 } },
+  )
+  const tables = [
+    db.adventures,
+    db.maps,
+    db.players,
+    db.enemies,
+    db.enemyGroups,
+    db.placements,
+    db.rooms,
+  ]
+  const everything = () => Promise.all(tables.map((table) => table.toArray()))
+  const before = await everything()
+
+  // A map alone first: its rooms and placements go and come back with it.
+  const map = await deleteMap(db, 'm1')
+  expect(countDeleted(map, 'rooms')).toBe(1)
+  expect(countDeleted(map, 'placements')).toBe(1)
+  expect(await db.rooms.count()).toBe(0)
+  await restore(db, map)
+  expect(await everything()).toEqual(before)
+
+  const adventure = await deleteAdventure(db, 'a1')
+  expect((await everything()).flat()).toEqual([])
+  await restore(db, adventure)
+  expect(await everything()).toEqual(before)
+})
+
+test('deleting the last enemy of a group and restoring it brings the group back too', async () => {
+  await db.enemies.add({ id: 'e1', adventureId: 'a1', ...goblin, createdAt })
+  await addEnemyToNewGroup(db, 'e1')
+  const [group] = await db.enemyGroups.toArray()
+  await renameEnemyGroup(db, group!.id, ' Ambush ')
+
+  const deleted = await deleteEnemy(db, 'e1')
+  expect(await db.enemyGroups.count()).toBe(0)
+  await restore(db, deleted)
+  expect(await db.enemyGroups.toArray()).toMatchObject([{ id: group!.id, name: 'Ambush' }])
+  expect(await groupIdOf('e1')).toBe(group!.id)
+
+  // A blank name takes the name away again.
+  await renameEnemyGroup(db, group!.id, '  ')
+  expect(await db.enemyGroups.get(group!.id)).not.toHaveProperty('name')
+})
+
+test('an enemy is added with its type by name: found whatever its capitals, or added to the catalogue', async () => {
+  await db.catalogue.add({ id: 't1', kind: 'enemy', name: 'Goblin', createdAt })
+  await db.catalogue.add({ id: 'i1', kind: 'item', name: 'Orc', createdAt })
+  const enemy = { adventureId: 'a1', color: '#ef4444' }
+
+  await addEnemy(db, { ...enemy, name: 'Snik', typeName: ' goblin ' })
+  // An item of the same name is not an enemy type.
+  await addEnemy(db, { ...enemy, name: 'Grum', typeName: 'Orc' })
+
+  const types = await db.catalogue.where('kind').equals('enemy').sortBy('name')
+  expect(types.map((type) => type.name)).toEqual(['Goblin', 'Orc'])
+  const byName = Object.fromEntries((await db.enemies.toArray()).map((e) => [e.name, e.typeId]))
+  expect(byName).toEqual({ Snik: 't1', Grum: types[1]!.id })
 })

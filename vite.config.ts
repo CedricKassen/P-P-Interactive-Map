@@ -16,8 +16,8 @@ export default defineConfig({
         description: 'Offline-first interactive map',
         display: 'standalone',
         start_url: '/',
-        theme_color: '#1f2937',
-        background_color: '#111827',
+        theme_color: '#14161a',
+        background_color: '#14161a',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },

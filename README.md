@@ -32,14 +32,29 @@ pnpm dev
   `catalogue` is global: its entries (enemy types, items) are referenced by id, e.g. an enemy's
   `typeId`. Writes that touch several tables run in one transaction.
 - `src/routes.ts` / `src/paths.ts` — route table and URL builders: `/` (adventures), `/catalogue`,
-  `/:adventureId` (its maps, players and enemies), `/:adventureId/:mapId` (one map). Pages live in `src/pages/`, the shared frame in
-  `src/layouts/`.
-- `src/components/map/` — the map canvas: an endless grid with pan and zoom, drawn on a
-  `<canvas>`, showing one floor of the map at a time: its rooms, doors, hallways and stairs, and on
-  top the movable tokens of the placed players and enemies. `drawMap.ts` and `drawPlan.ts` paint,
-  `view.ts` holds the pan and zoom maths, `plan.ts` the geometry of the floor plan, and
-  `editTools.ts` what the pointer does in edit mode. Rooms and connections snap to the grid; tokens
-  do not.
+  `/:adventureId` (its maps, players and enemies), `/:adventureId/:mapId` (a map as run at the
+  table) and `/:adventureId/:mapId/edit` (the same map with the drawing tools). Pages live in
+  `src/pages/`; `src/layouts/PageLayout.tsx` is the frame of the list pages, the two map screens
+  fill the window themselves.
+- `src/components/map/` — the map. `MapWorkspace.tsx` is both map screens: the bar, the tools, the
+  inspector, the list of players and enemies, and everything that lies over the map (floors, zoom,
+  the bar of the selected token). `MapCanvas.tsx` is the canvas alone: an endless grid with pan and
+  zoom showing one floor at a time, its rooms, doors, hallways and stairs, and on top the tokens.
+  `drawMap.ts` and `drawPlan.ts` paint, `view.ts` holds the pan, zoom and fit maths, `plan.ts` the
+  geometry of the floor plan, `editTools.ts` what the pointer does with each tool, and
+  `planActions.ts` the same additions without a pointer (a door in a wall, a hallway between two
+  rooms). Rooms and connections snap to the grid; tokens do not. Whatever is on the canvas also
+  has a hidden button inside it, and every action a way that is not a drag.
+- `src/db/history.ts` — undo and redo for one map while it is open. Kept in memory, not stored:
+  it records what an action changed in the map's rooms, connections and placements.
+- `src/state/toasts.ts` / `src/components/Toaster.tsx` — short messages over the page.
+- Deleting: the functions in `src/db/` that delete return what they took away (`src/db/trash.ts`),
+  and `src/hooks/useDeleteWithUndo.ts` offers it back in a toast. Only adventures and maps with
+  something on them ask first (`src/components/ui/ConfirmDialog.tsx`), and say what goes along.
+- `src/hooks/usePointerDrag.ts` — dragging out of a list with pointer events (tokens onto the map,
+  enemies onto groups). The app does not use HTML drag and drop.
+- `src/hooks/useLocalSetting.ts` — settings of this device (`localStorage`), not of the data: the
+  floor and view a map was left at, table view, keeping the screen on.
 - `src/hooks/useDatabase.ts` — the database for components, and live queries that re-run when the
   data they read changes.
 - `src/state/` — Jotai atoms. `databaseAtom` opens the database; components suspend on it.

@@ -8,7 +8,7 @@ import type { ConnectionDocType, Side, StairsDirection } from '../../db/schemas/
  * position inside one. No pixels and no painting.
  */
 
-export type PlanRoom = CellRect & { id: string; floor: number }
+export type PlanRoom = CellRect & { id: string; floor: number; number: number; name?: string }
 export type PlanDoor = { id: string; roomId: string; side: Side; offset: number }
 export type PlanHallway = {
   id: string
@@ -30,7 +30,7 @@ export type PlanStairs = {
 
 /** A map's floor plan as it is stored: all floors, connections relative to their rooms. */
 export type Plan = {
-  /** In the order they were created, which is what numbers them. */
+  /** In the order they were created: later rooms lie on top. */
   rooms: PlanRoom[]
   doors: PlanDoor[]
   hallways: PlanHallway[]
@@ -291,4 +291,26 @@ export function resizeRect(rect: CellRect, handle: ResizeHandle, by: Cell): Cell
   const horizontal = span(rect.x, rect.width, handle.x, by.x)
   const vertical = span(rect.y, rect.height, handle.y, by.y)
   return { x: horizontal.start, y: vertical.start, width: horizontal.size, height: vertical.size }
+}
+
+/** The smallest rectangle of cells around everything on a floor; null for an empty floor. */
+export function boundsOf(plan: FloorPlan): CellRect | null {
+  const rects: CellRect[] = [
+    ...plan.rooms,
+    ...plan.hallways.flatMap((hallway) => hallway.legs),
+    ...plan.stairs.map((stairs) => ({ ...stairs.cell, width: 1, height: 1 })),
+  ]
+  if (rects.length === 0) return null
+  const left = Math.min(...rects.map((rect) => rect.x))
+  const top = Math.min(...rects.map((rect) => rect.y))
+  const right = Math.max(...rects.map((rect) => rect.x + rect.width))
+  const bottom = Math.max(...rects.map((rect) => rect.y + rect.height))
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/** The floors of a map that have rooms on them, with how many. */
+export function roomsPerFloor(plan: Plan): Map<number, number> {
+  const counts = new Map<number, number>()
+  for (const room of plan.rooms) counts.set(room.floor, (counts.get(room.floor) ?? 0) + 1)
+  return counts
 }

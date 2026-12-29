@@ -1,14 +1,15 @@
 import { useTranslation } from 'react-i18next'
-import { useDatabase, useLiveRows } from '../../hooks/useDatabase'
 import { deletePlayer } from '../../db/players'
-import { AddCharacterForm } from '../AddCharacterForm'
+import { useDatabase, useLiveRows } from '../../hooks/useDatabase'
+import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
 import { useMapsByCharacter } from '../../hooks/useMapsByCharacter'
-import { ColorSwatch } from '../ColorSwatch'
-import { PlacedOnMaps } from './PlacedOnMaps'
+import { AddCharacterForm } from '../AddCharacterForm'
+import { CharacterRow } from './CharacterRow'
 
 export function PlayersSection({ adventureId }: { adventureId: string }) {
   const { t } = useTranslation()
   const db = useDatabase()
+  const deleteWithUndo = useDeleteWithUndo()
   const players = useLiveRows(
     (db) => db.players.where('adventureId').equals(adventureId).sortBy('name'),
     [adventureId],
@@ -18,6 +19,23 @@ export function PlayersSection({ adventureId }: { adventureId: string }) {
   return (
     <section aria-labelledby="players-heading">
       <h3 id="players-heading">{t('players.heading')}</h3>
+      {players.length === 0 ? (
+        <p className="hint">{t('players.empty')}</p>
+      ) : (
+        <ul className="rows">
+          {players.map((player) => (
+            <CharacterRow
+              key={player.id}
+              adventureId={adventureId}
+              character={player}
+              maps={mapsByCharacter.get(player.id)}
+              onRename={(name) => db.players.update(player.id, { name })}
+              onRecolor={(color) => db.players.update(player.id, { color })}
+              onDelete={() => deleteWithUndo(player.name, () => deletePlayer(db, player.id))}
+            />
+          ))}
+        </ul>
+      )}
       <AddCharacterForm
         label={t('players.new')}
         submitLabel={t('players.add')}
@@ -32,27 +50,6 @@ export function PlayersSection({ adventureId }: { adventureId: string }) {
           })
         }
       />
-
-      {players.length === 0 ? (
-        <p>{t('players.empty')}</p>
-      ) : (
-        <ul>
-          {players.map((player) => (
-            <li key={player.id}>
-              <ColorSwatch color={player.color} />
-              <span>{player.name}</span>
-              <PlacedOnMaps adventureId={adventureId} maps={mapsByCharacter.get(player.id)} />
-              <button
-                type="button"
-                aria-label={t('common.delete', { name: player.name })}
-                onClick={() => void deletePlayer(db, player.id)}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   )
 }

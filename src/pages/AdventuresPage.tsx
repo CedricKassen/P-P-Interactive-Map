@@ -1,49 +1,174 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
-import { useDatabase, useLiveRows } from '../hooks/useDatabase'
+import { Link, useNavigate } from 'react-router'
 import { AddByNameForm } from '../components/AddByNameForm'
-import { deleteAdventure } from '../db/adventures'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { EditableName } from '../components/ui/EditableName'
+import { Icon } from '../components/ui/Icon'
+import { Menu } from '../components/ui/Menu'
+import { deleteAdventure, renameAdventure } from '../db/adventures'
+import { createSampleAdventure } from '../db/sample'
+import type { AdventureDocType } from '../db/schemas/adventure'
+import { useDatabase, useLiveRow, useLiveRows } from '../hooks/useDatabase'
+import { useDeleteWithUndo } from '../hooks/useDeleteWithUndo'
+import { readSetting } from '../hooks/useLocalSetting'
+import { lastMapKey } from '../lastMap'
 import { paths } from '../paths'
 
 /** `/` — all adventures. */
 export function AdventuresPage() {
   const { t } = useTranslation()
   const db = useDatabase()
-  const adventures = useLiveRows((db) => db.adventures.orderBy('name').toArray(), [])
+  const navigate = useNavigate()
+  const { result: adventures = [], loading } = useLiveRow(
+    (db) => db.adventures.orderBy('name').toArray(),
+    [],
+  )
+  // Few enough to count here: a game master has a handful of adventures, not thousands.
+  const maps = useLiveRows((db) => db.maps.toArray(), [])
+  const players = useLiveRows((db) => db.players.toArray(), [])
+  const enemies = useLiveRows((db) => db.enemies.toArray(), [])
+
+  const countsOf = (adventureId: string) => {
+    const of = (rows: { adventureId: string }[]) =>
+      rows.filter((row) => row.adventureId === adventureId).length
+    return { maps: of(maps), players: of(players), enemies: of(enemies) }
+  }
+
+  const addForm = (
+    <AddByNameForm
+      label={t('adventures.new')}
+      submitLabel={t('adventures.add')}
+      onAdd={(name) =>
+        db.adventures.add({
+          id: crypto.randomUUID(),
+          name,
+          createdAt: new Date().toISOString(),
+        })
+      }
+    />
+  )
+
+  async function addSample() {
+    const data = 'adventures.sampleData'
+    const { adventureId } = await createSampleAdventure(db, {
+      adventure: t(`${data}.adventure`),
+      map: t(`${data}.map`),
+      players: [t(`${data}.player1`), t(`${data}.player2`), t(`${data}.player3`)],
+      enemyType: t(`${data}.enemyType`),
+      enemy: (number) => t(`${data}.enemy`, { number }),
+      group: t(`${data}.group`),
+      rooms: [t(`${data}.room1`), t(`${data}.room2`), t(`${data}.room3`), t(`${data}.room4`)],
+    })
+    await navigate(paths.adventure(adventureId))
+  }
+
+  // Nothing is said about there being no adventures before that is known.
+  if (loading) return null
+
+  if (adventures.length === 0) {
+    return (
+      <section aria-labelledby="adventures-heading" className="first-run">
+        <h2 id="adventures-heading">{t('adventures.welcome')}</h2>
+        <p>{t('adventures.intro')}</p>
+        <p>{t('adventures.empty')}</p>
+        <div className="first-run-sample">
+          <button type="button" className="primary" onClick={() => void addSample()}>
+            {t('adventures.sample')}
+          </button>
+          <small>{t('adventures.sampleHint')}</small>
+        </div>
+        <p>{t('adventures.orOwn')}</p>
+        {addForm}
+      </section>
+    )
+  }
 
   return (
     <section aria-labelledby="adventures-heading">
       <h2 id="adventures-heading">{t('adventures.heading')}</h2>
-      <AddByNameForm
-        label={t('adventures.new')}
-        submitLabel={t('adventures.add')}
-        onAdd={(name) =>
-          db.adventures.add({
-            id: crypto.randomUUID(),
-            name,
-            createdAt: new Date().toISOString(),
-          })
-        }
-      />
-
-      {adventures.length === 0 ? (
-        <p>{t('adventures.empty')}</p>
-      ) : (
-        <ul>
-          {adventures.map((adventure) => (
-            <li key={adventure.id}>
-              <Link to={paths.adventure(adventure.id)}>{adventure.name}</Link>
-              <button
-                type="button"
-                aria-label={t('common.delete', { name: adventure.name })}
-                onClick={() => void deleteAdventure(db, adventure.id)}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {addForm}
+      <ul className="cards">
+        {adventures.map((adventure) => (
+          <AdventureCard
+            key={adventure.id}
+            adventure={adventure}
+            counts={countsOf(adventure.id)}
+            lastMap={maps.find(
+              (map) =>
+                map.adventureId === adventure.id &&
+                map.id === readSetting<string>(lastMapKey(adventure.id)),
+            )}
+          />
+        ))}
+      </ul>
     </section>
+  )
+}
+
+type AdventureCardProps = {
+  adventure: AdventureDocType
+  counts: { maps: number; players: number; enemies: number }
+  /** The map that was open last on this device, if it still exists. */
+  lastMap: { id: string; name: string } | undefined
+}
+
+function AdventureCard({ adventure, counts, lastMap }: AdventureCardProps) {
+  const { t } = useTranslation()
+  const db = useDatabase()
+  const deleteWithUndo = useDeleteWithUndo()
+  const [renaming, setRenaming] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const { id, name } = adventure
+
+  return (
+    <li className="card">
+      <div className="card-title">
+        <EditableName
+          name={name}
+          editing={renaming}
+          onEditingChange={setRenaming}
+          onRename={(next) => renameAdventure(db, id, next)}
+        >
+          <Link className="card-name" to={paths.adventure(id)}>
+            {name}
+          </Link>
+        </EditableName>
+        <Menu label={t('common.more', { name })} button={<Icon name="more" />}>
+          <button type="button" role="menuitem" onClick={() => setRenaming(true)}>
+            {t('common.renameAction')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="danger"
+            onClick={() => setConfirming(true)}
+          >
+            {t('common.deleteAction')}
+          </button>
+        </Menu>
+      </div>
+      <p className="card-meta">{t('adventures.counts', counts)}</p>
+      {lastMap && (
+        <Link className="button primary labelled" to={paths.map(id, lastMap.id)}>
+          <Icon name="play" />
+          <span>{t('adventures.continue', { map: lastMap.name })}</span>
+        </Link>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title={t('adventures.confirmDelete.title', { name })}
+          confirmLabel={t('common.delete', { name })}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            void deleteWithUndo(name, () => deleteAdventure(db, id))
+          }}
+        >
+          <p>{t('adventures.confirmDelete.body', counts)}</p>
+          <p>{t('adventures.confirmDelete.undoHint')}</p>
+        </ConfirmDialog>
+      )}
+    </li>
   )
 }

@@ -1,6 +1,6 @@
 import { GRID_SIZE, type Point } from '../../db/placements'
 import type { CharacterKind } from '../../db/schemas/placement'
-import { drawFixtures, drawSpaces, type PlanScene } from './drawPlan'
+import { drawFixtures, drawRoomLabels, drawSpaces, type PlanScene } from './drawPlan'
 import { mapToScreen, type View } from './view'
 
 export type MapToken = Point & {
@@ -20,6 +20,8 @@ export type Scene = PlanScene & {
   tokens: MapToken[]
   /** The token that has keyboard focus, if any. */
   focusedId: string | null
+  /** The token that was picked, by pointer or keyboard, to act on. */
+  selectedTokenId: string | null
   colors: { foreground: string; background: string; focus: string }
 }
 
@@ -27,16 +29,18 @@ export type Scene = PlanScene & {
 export const TOKEN_RADIUS = 18
 /** Distance from a token's centre down to the top of its name. */
 export const LABEL_OFFSET = TOKEN_RADIUS * Math.SQRT2 + 4
+const SELECTION_RADIUS = TOKEN_RADIUS * Math.SQRT2 + 3
 const LABEL_FONT = '14px system-ui, sans-serif'
 
 /**
- * Paints one frame, bottom to top: rooms and hallways, the grid, doors and
- * stairs, then the tokens in order (later ones on top).
+ * Paints one frame, bottom to top: rooms and hallways, the grid, the rooms'
+ * numbers, doors and stairs, then the tokens in order (later ones on top).
  */
 export function drawMap(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.clearRect(0, 0, scene.width, scene.height)
   drawSpaces(ctx, scene)
   drawGrid(ctx, scene)
+  drawRoomLabels(ctx, scene)
   drawFixtures(ctx, scene)
   for (const token of scene.tokens) drawToken(ctx, scene, token)
 }
@@ -86,6 +90,17 @@ function drawToken(ctx: CanvasRenderingContext2D, scene: Scene, token: MapToken)
   ctx.lineWidth = focused ? 4 : 2
   ctx.strokeStyle = focused ? scene.colors.focus : scene.colors.foreground
   ctx.stroke()
+
+  if (token.id === scene.selectedTokenId) {
+    // A dashed ring: the selection is told apart from focus by more than colour.
+    ctx.beginPath()
+    ctx.arc(x, y, SELECTION_RADIUS, 0, Math.PI * 2)
+    ctx.setLineDash([6, 4])
+    ctx.lineWidth = 2
+    ctx.strokeStyle = scene.colors.focus
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
 
   ctx.font = LABEL_FONT
   ctx.textAlign = 'center'

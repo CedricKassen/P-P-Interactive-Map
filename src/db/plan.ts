@@ -21,6 +21,8 @@ export type PlanEdit =
   | { type: 'nudgeRoom'; id: string; by: Cell }
   /** Makes a room wider/taller (or, with negative numbers, smaller; never below one cell). */
   | { type: 'growRoom'; id: string; by: Cell }
+  /** An empty name takes the name away. */
+  | { type: 'renameRoom'; id: string; name: string }
   | { type: 'createDoor'; roomId: string; side: Side; offset: number }
   | {
       type: 'createHallway'
@@ -60,7 +62,13 @@ export async function applyPlanEdit(
 
   switch (edit.type) {
     case 'createRoom':
-      await db.rooms.add({ ...base(), floor: edit.floor, ...edit.rect })
+      // The next number after the highest of the map: numbers of deleted rooms are not reused
+      // while a later room exists, so a note about "room 4" keeps meaning the same room.
+      await db.transaction('rw', db.rooms, async () => {
+        const rooms = await db.rooms.where('mapId').equals(map.mapId).toArray()
+        const number = Math.max(0, ...rooms.map((room) => room.number)) + 1
+        await db.rooms.add({ ...base(), floor: edit.floor, number, ...edit.rect })
+      })
       break
     case 'setRoomRect': {
       const { x, y, width, height } = edit.rect
@@ -77,6 +85,13 @@ export async function applyPlanEdit(
       await modifyRoom(edit.id, (room) => {
         room.width = Math.max(1, room.width + edit.by.x)
         room.height = Math.max(1, room.height + edit.by.y)
+      })
+      break
+    case 'renameRoom':
+      await modifyRoom(edit.id, (room) => {
+        const name = edit.name.trim()
+        if (name) room.name = name
+        else delete room.name
       })
       break
     case 'createDoor': {

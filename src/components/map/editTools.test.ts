@@ -12,8 +12,8 @@ import { resolveFloor, type Plan } from './plan'
 
 const plan: Plan = {
   rooms: [
-    { id: 'a', floor: 0, x: 0, y: 0, width: 3, height: 3 },
-    { id: 'b', floor: 0, x: 6, y: 5, width: 2, height: 2 },
+    { id: 'a', floor: 0, number: 1, x: 0, y: 0, width: 3, height: 3 },
+    { id: 'b', floor: 0, number: 2, x: 6, y: 5, width: 2, height: 2 },
   ],
   doors: [{ id: 'd', roomId: 'a', side: 'north', offset: 0 }],
   hallways: [],
