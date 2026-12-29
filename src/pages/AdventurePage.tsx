@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
-import { useRxDatabase, useRxDocument } from 'rxdb/plugins/react'
+import { useLiveRow } from '../hooks/useDatabase'
 import { EnemiesSection } from '../components/adventure/EnemiesSection'
 import { MapsSection } from '../components/adventure/MapsSection'
 import { PlayersSection } from '../components/adventure/PlayersSection'
 import { Breadcrumbs } from '../components/Breadcrumbs'
-import type { AppCollections } from '../db/database'
 import { paths } from '../paths'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -13,8 +12,10 @@ import { NotFoundPage } from './NotFoundPage'
 export function AdventurePage() {
   const { t } = useTranslation()
   const { adventureId = '' } = useParams()
-  const db = useRxDatabase<AppCollections>()
-  const { result: adventure, loading } = useRxDocument(db.adventures, adventureId)
+  const { result: adventure, loading } = useLiveRow(
+    (db) => db.adventures.get(adventureId),
+    [adventureId],
+  )
 
   if (loading) return null
   if (!adventure) return <NotFoundPage />

@@ -1,15 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MangoQuery } from 'rxdb'
-import { useLiveRxQuery, useRxDatabase } from 'rxdb/plugins/react'
+import { useDatabase, useLiveRows } from '../hooks/useDatabase'
 import { AddByNameForm } from '../components/AddByNameForm'
 import { deleteCatalogueEntry } from '../db/catalogue'
-import type { AppCollections } from '../db/database'
-import {
-  CATALOGUE_KINDS,
-  type CatalogueEntryDocType,
-  type CatalogueKind,
-} from '../db/schemas/catalogueEntry'
+import { CATALOGUE_KINDS, type CatalogueKind } from '../db/schemas/catalogueEntry'
 
 /** `/catalogue` — the global catalogue, one section per kind of entry. */
 export function CataloguePage() {
@@ -27,15 +21,11 @@ export function CataloguePage() {
 
 function CatalogueSection({ kind }: { kind: CatalogueKind }) {
   const { t } = useTranslation()
-  const db = useRxDatabase<AppCollections>()
-  const query = useMemo<MangoQuery<CatalogueEntryDocType>>(
-    () => ({ selector: { kind }, sort: [{ name: 'asc' }] }),
+  const db = useDatabase()
+  const entries = useLiveRows(
+    (db) => db.catalogue.where('kind').equals(kind).sortBy('name'),
     [kind],
   )
-  const { results: entries } = useLiveRxQuery<CatalogueEntryDocType>({
-    collection: 'catalogue',
-    query,
-  })
   /** Name of the entry whose deletion was just refused because it is in use. */
   const [inUse, setInUse] = useState<string | null>(null)
   const headingId = `catalogue-${kind}-heading`
@@ -47,7 +37,7 @@ function CatalogueSection({ kind }: { kind: CatalogueKind }) {
         label={t(`catalogue.${kind}.new`)}
         submitLabel={t(`catalogue.${kind}.add`)}
         onAdd={(name) =>
-          db.catalogue.insert({
+          db.catalogue.add({
             id: crypto.randomUUID(),
             kind,
             name,

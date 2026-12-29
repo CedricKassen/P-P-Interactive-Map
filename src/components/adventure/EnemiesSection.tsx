@@ -1,26 +1,17 @@
-import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MangoQuery, RxDocument } from 'rxdb'
-import { useLiveRxQuery, useRxDatabase } from 'rxdb/plugins/react'
-import type { AppCollections } from '../../db/database'
+import { useDatabase, useLiveRows } from '../../hooks/useDatabase'
 import {
   addEnemyToGroup,
   addEnemyToNewGroup,
   deleteEnemy,
   removeEnemyFromGroup,
 } from '../../db/enemies'
-import type { CatalogueEntryDocType } from '../../db/schemas/catalogueEntry'
 import type { EnemyDocType } from '../../db/schemas/enemy'
-import type { EnemyGroupDocType } from '../../db/schemas/enemyGroup'
+import { useMapsByCharacter } from '../../hooks/useMapsByCharacter'
 import { ColorSwatch } from '../ColorSwatch'
 import { AddEnemyForm } from './AddEnemyForm'
-
-type Enemy = RxDocument<EnemyDocType>
-
-const enemyTypesQuery: MangoQuery<CatalogueEntryDocType> = {
-  selector: { kind: 'enemy' },
-  sort: [{ name: 'asc' }],
-}
+import { PlacedOnMaps } from './PlacedOnMaps'
 
 /**
  * Enemies of an adventure, arranged by group. Groups have no name or controls
@@ -29,28 +20,18 @@ const enemyTypesQuery: MangoQuery<CatalogueEntryDocType> = {
  */
 export function EnemiesSection({ adventureId }: { adventureId: string }) {
   const { t } = useTranslation()
-  const db = useRxDatabase<AppCollections>()
-  const enemiesQuery = useMemo<MangoQuery<EnemyDocType>>(
-    () => ({ selector: { adventureId }, sort: [{ name: 'asc' }] }),
+  const db = useDatabase()
+  const enemies = useLiveRows(
+    (db) => db.enemies.where('adventureId').equals(adventureId).sortBy('name'),
     [adventureId],
   )
-  const { results: enemies } = useLiveRxQuery<EnemyDocType>({
-    collection: 'enemies',
-    query: enemiesQuery,
-  })
-  const groupsQuery = useMemo<MangoQuery<EnemyGroupDocType>>(
-    () => ({ selector: { adventureId }, sort: [{ createdAt: 'asc' }] }),
+  const groups = useLiveRows(
+    (db) => db.enemyGroups.where('adventureId').equals(adventureId).sortBy('createdAt'),
     [adventureId],
   )
-  const { results: groups } = useLiveRxQuery<EnemyGroupDocType>({
-    collection: 'enemyGroups',
-    query: groupsQuery,
-  })
-  const { results: types } = useLiveRxQuery<CatalogueEntryDocType>({
-    collection: 'catalogue',
-    query: enemyTypesQuery,
-  })
+  const types = useLiveRows((db) => db.catalogue.where('kind').equals('enemy').sortBy('name'), [])
   const typeNames = new Map(types.map((type) => [type.id, type.name]))
+  const mapsByCharacter = useMapsByCharacter(adventureId)
   const [draggedId, setDraggedId] = useState<string | null>(null)
 
   const groupIds = new Set(groups.map((group) => group.id))
@@ -63,7 +44,7 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
     setDraggedId(null)
   }
 
-  const renderEnemies = (list: Enemy[]) => (
+  const renderEnemies = (list: EnemyDocType[]) => (
     <ul>
       {list.map((enemy) => (
         <li
@@ -81,6 +62,7 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
           <ColorSwatch color={enemy.color} />
           <span>{enemy.name}</span>
           <span className="enemy-type">{typeNames.get(enemy.typeId)}</span>
+          <PlacedOnMaps adventureId={adventureId} maps={mapsByCharacter.get(enemy.id)} />
           <button
             type="button"
             aria-label={t('common.delete', { name: enemy.name })}
@@ -99,7 +81,7 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
       <AddEnemyForm
         types={types}
         onAdd={(enemy) =>
-          db.enemies.insert({
+          db.enemies.add({
             id: crypto.randomUUID(),
             adventureId,
             ...enemy,

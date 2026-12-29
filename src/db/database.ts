@@ -1,82 +1,75 @@
-import { addRxPlugin, createRxDatabase, type RxDatabase, type RxStorage } from 'rxdb'
-import { RxDBMigrationSchemaPlugin } from 'rxdb/plugins/migration-schema'
-import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
-import { adventureSchema, type AdventureCollection } from './schemas/adventure'
-import { catalogueEntrySchema, type CatalogueEntryCollection } from './schemas/catalogueEntry'
-import { enemyMigrationStrategies, enemySchema, type EnemyCollection } from './schemas/enemy'
-import { enemyGroupSchema, type EnemyGroupCollection } from './schemas/enemyGroup'
-import { mapSchema, type MapCollection } from './schemas/map'
-import { playerSchema, type PlayerCollection } from './schemas/player'
+import { Dexie, type EntityTable } from 'dexie'
+import type { AdventureDocType } from './schemas/adventure'
+import type { CatalogueEntryDocType } from './schemas/catalogueEntry'
+import type { ConnectionDocType } from './schemas/connection'
+import type { EnemyDocType } from './schemas/enemy'
+import type { EnemyGroupDocType } from './schemas/enemyGroup'
+import type { MapDocType } from './schemas/map'
+import type { PlacementDocType } from './schemas/placement'
+import type { PlayerDocType } from './schemas/player'
+import type { RoomDocType } from './schemas/room'
 
-export type AppCollections = {
+export type AppTables = {
   /** Global: shared by all adventures. */
-  catalogue: CatalogueEntryCollection
-  adventures: AdventureCollection
-  maps: MapCollection
-  players: PlayerCollection
-  enemies: EnemyCollection
-  enemyGroups: EnemyGroupCollection
+  catalogue: EntityTable<CatalogueEntryDocType, 'id'>
+  adventures: EntityTable<AdventureDocType, 'id'>
+  maps: EntityTable<MapDocType, 'id'>
+  players: EntityTable<PlayerDocType, 'id'>
+  enemies: EntityTable<EnemyDocType, 'id'>
+  enemyGroups: EntityTable<EnemyGroupDocType, 'id'>
+  /** Which players and enemies stand on which map, and where. */
+  placements: EntityTable<PlacementDocType, 'id'>
+  /** The floor plan of each map: rooms, and the doors, hallways and stairs that connect them. */
+  rooms: EntityTable<RoomDocType, 'id'>
+  connections: EntityTable<ConnectionDocType, 'id'>
 }
 
-export type AppDatabase = RxDatabase<AppCollections>
-
-// Needed whenever a collection schema has a version above 0.
-addRxPlugin(RxDBMigrationSchemaPlugin)
-
-export const DATABASE_NAME = 'pp-interactive-map'
-
-type AnyStorage = RxStorage<unknown, unknown>
+export type AppDatabase = Dexie & AppTables
 
 /**
- * In development every write is validated against the collection schema.
- * The validator is loaded lazily so that it stays out of the production bundle.
- *
- * RxDB's dev-mode plugin (readable error messages, schema sanity checks) is
- * opt-in via VITE_RXDB_DEV_MODE=true, because it embeds a tracking iframe
- * pointing at rxdb.info into the page.
+ * Not the name the app used while its data was kept by RxDB. That data is not
+ * carried over; it stays in the browser, untouched, in databases whose names
+ * start with "rxdb-dexie-pp-interactive-map".
  */
-async function withDevTools(storage: AnyStorage): Promise<AnyStorage> {
-  if (!import.meta.env.DEV) return storage
+export const DATABASE_NAME = 'pp-interactive-map-v2'
 
-  if (import.meta.env.VITE_RXDB_DEV_MODE === 'true') {
-    const { RxDBDevModePlugin, disableWarnings } = await import('rxdb/plugins/dev-mode')
-    disableWarnings()
-    addRxPlugin(RxDBDevModePlugin)
-  }
-
-  const { wrappedValidateAjvStorage } = await import('rxdb/plugins/validate-ajv')
-  return wrappedValidateAjvStorage({ storage })
+/**
+ * Per table: the primary key, then what can be looked up. A compound index
+ * such as `[adventureId+name]` also serves lookups by its first part alone,
+ * and returns them sorted by the second.
+ *
+ * The shape of the records is in `schemas/`; nothing checks it at run time.
+ * To change what is stored, add a `version(n + 1)` below with the new indexes
+ * and an `upgrade` that rewrites existing records. Never edit a version that
+ * has shipped: the app would fail to open for anyone with existing data.
+ */
+const STORES_V1: Record<keyof AppTables, string> = {
+  catalogue: 'id, [kind+name]',
+  adventures: 'id, name',
+  maps: 'id, [adventureId+name]',
+  players: 'id, [adventureId+name]',
+  enemies: 'id, [adventureId+name], groupId, typeId',
+  enemyGroups: 'id, [adventureId+createdAt]',
+  placements: 'id, adventureId, mapId, characterId',
+  rooms: 'id, adventureId, mapId',
+  connections: 'id, adventureId, mapId, roomId, toRoomId',
 }
+
+/** Every table: for transactions that reach across all of them. */
+export const allTables = (db: AppDatabase) =>
+  (Object.keys(STORES_V1) as (keyof AppTables)[]).map((name) => db[name])
 
 export type CreateDatabaseOptions = {
   name?: string
-  /** Defaults to IndexedDB (via Dexie). */
-  storage?: AnyStorage
 }
 
+/** Opens the database in IndexedDB, creating or upgrading it as needed. */
 export async function createDatabase({
   name = DATABASE_NAME,
-  storage = getRxStorageDexie(),
 }: CreateDatabaseOptions = {}): Promise<AppDatabase> {
-  const db = await createRxDatabase<AppCollections>({
-    name,
-    storage: await withDevTools(storage),
-    // Keeps the instance alive across Vite HMR reloads of this module.
-    closeDuplicates: import.meta.env.DEV,
-  })
-
-  // The catalogue comes first: migrations of other collections may write to it.
-  await db.addCollections({
-    catalogue: { schema: catalogueEntrySchema },
-  })
-  await db.addCollections({
-    adventures: { schema: adventureSchema },
-    maps: { schema: mapSchema },
-    players: { schema: playerSchema },
-    enemies: { schema: enemySchema, migrationStrategies: enemyMigrationStrategies },
-    enemyGroups: { schema: enemyGroupSchema },
-  })
-
+  const db = new Dexie(name) as AppDatabase
+  db.version(1).stores(STORES_V1)
+  await db.open()
   return db
 }
 

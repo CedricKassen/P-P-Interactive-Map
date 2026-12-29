@@ -110,3 +110,179 @@ nav a[aria-current='page'] {
   border-color: Highlight;
   background: color-mix(in srgb, Highlight 15%, transparent);
 }
+
+/* The map page uses the full window width. */
+main:has(.map-page) {
+  max-width: none;
+}
+
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 48rem) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.map-canvas {
+  position: relative;
+  /* Fills what the window has left below the page header, so the page need not scroll. */
+  height: calc(100dvh - 18rem);
+  min-height: 20rem;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.map-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  /* Panning and pinching are handled by the canvas, not by the browser. */
+  touch-action: none;
+  user-select: none;
+  /* Not styling as such: the painting code reads these three colours from here. */
+  color: CanvasText;
+  background-color: Canvas;
+  /* Highlight itself is too dark to see on a dark canvas. */
+  outline: 0 solid light-dark(#1d4ed8, #93c5fd);
+}
+
+.map-drop-zones {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  display: flex;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  /* The canvas keeps receiving the drag; these are only target areas. */
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.map-drop-zone {
+  padding: 0.75rem 1rem;
+  border: 2px dashed currentColor;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, Canvas 85%, transparent);
+}
+
+.map-drop-zone[data-over] {
+  border-style: solid;
+  border-color: Highlight;
+  background: color-mix(in srgb, Highlight 25%, Canvas);
+}
+
+.map-drop-zone[data-zone='trash'][data-over] {
+  border-color: #dc2626;
+  background: color-mix(in srgb, #dc2626 25%, Canvas);
+}
+
+.map-edit {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  max-width: calc(100% - 1rem);
+  /* Only the controls themselves take the pointer away from the canvas. */
+  pointer-events: none;
+}
+
+.map-edit > * {
+  pointer-events: auto;
+}
+
+.map-edit [role='toolbar'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.map-edit button[aria-pressed='true'] {
+  border-color: Highlight;
+  background: Highlight;
+  color: HighlightText;
+}
+
+.map-edit .map-edit-delete {
+  margin-left: 0.5rem;
+}
+
+.map-edit p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.875em;
+  pointer-events: none;
+  /* Readable on top of whatever is drawn underneath. */
+  text-shadow:
+    0 0 2px Canvas,
+    0 0 4px Canvas;
+}
+
+.map-floor {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.map-floor output {
+  min-width: 5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, Canvas 85%, transparent);
+  text-align: center;
+}
+
+.map-zoom {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.placed-on-maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.875em;
+}
+
+.placed-on-maps li {
+  margin: 0;
+}
+
+.map-character-draggable {
+  cursor: grab;
+  /* The drag is handled by the list, not taken by the browser as a scroll. */
+  touch-action: none;
+  user-select: none;
+}
+
+.map-drag-ghost {
+  position: fixed;
+  z-index: 1;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: Canvas;
+  /* Lets the pointer "see through" to what is underneath. */
+  pointer-events: none;
+  transform: translate(0.75rem, 0.75rem);
+}

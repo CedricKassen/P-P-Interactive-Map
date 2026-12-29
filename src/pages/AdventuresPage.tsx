@@ -1,22 +1,15 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useLiveRxQuery, useRxDatabase } from 'rxdb/plugins/react'
+import { useDatabase, useLiveRows } from '../hooks/useDatabase'
 import { AddByNameForm } from '../components/AddByNameForm'
 import { deleteAdventure } from '../db/adventures'
-import type { AppCollections } from '../db/database'
-import type { AdventureDocType } from '../db/schemas/adventure'
 import { paths } from '../paths'
-
-const allAdventuresByName = { selector: {}, sort: [{ name: 'asc' as const }] }
 
 /** `/` — all adventures. */
 export function AdventuresPage() {
   const { t } = useTranslation()
-  const db = useRxDatabase<AppCollections>()
-  const { results: adventures } = useLiveRxQuery<AdventureDocType>({
-    collection: 'adventures',
-    query: allAdventuresByName,
-  })
+  const db = useDatabase()
+  const adventures = useLiveRows((db) => db.adventures.orderBy('name').toArray(), [])
 
   return (
     <section aria-labelledby="adventures-heading">
@@ -25,7 +18,7 @@ export function AdventuresPage() {
         label={t('adventures.new')}
         submitLabel={t('adventures.add')}
         onAdd={(name) =>
-          db.adventures.insert({
+          db.adventures.add({
             id: crypto.randomUUID(),
             name,
             createdAt: new Date().toISOString(),
