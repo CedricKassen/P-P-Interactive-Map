@@ -10,6 +10,7 @@ export const en = {
   common: {
     delete: 'Delete {{name}}',
     breadcrumbs: 'Breadcrumbs',
+    color: 'Color',
   },
   adventures: {
     heading: 'Adventures',
@@ -23,6 +24,22 @@ export const en = {
     add: 'Add map',
     empty: 'This adventure has no maps yet.',
     placeholder: 'The map will be shown here.',
+  },
+  players: {
+    heading: 'Players',
+    new: 'New player',
+    add: 'Add player',
+    empty: 'This adventure has no players yet.',
+  },
+  enemies: {
+    heading: 'Enemies',
+    new: 'New enemy',
+    add: 'Add enemy',
+    empty: 'This adventure has no enemies yet.',
+    ungrouped: 'Ungrouped enemies',
+    group: 'Enemy group {{number}}',
+    newGroup: 'New group',
+    newGroupHint: 'Drag an enemy here to start a new group.',
   },
   notFound: {
     heading: 'Page not found',
