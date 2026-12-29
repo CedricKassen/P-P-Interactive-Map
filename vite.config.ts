@@ -2,7 +2,11 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+// The path the site is served under: "/" locally, "/<repo>/" on GitHub Pages (set by the deploy workflow).
+const base = `${(process.env.BASE_PATH ?? '').replace(/\/+$/, '')}/`
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -15,7 +19,8 @@ export default defineConfig({
         short_name: 'P&P Map',
         description: 'Offline-first interactive map',
         display: 'standalone',
-        start_url: '/',
+        start_url: base,
+        scope: base,
         theme_color: '#14161a',
         background_color: '#14161a',
         icons: [
