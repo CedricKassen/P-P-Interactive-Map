@@ -24,13 +24,22 @@ pnpm dev
 
 ## Layout
 
-- `src/db/` — RxDB database and collection schemas. `places` is a placeholder collection.
+- `src/db/` — RxDB database and collection schemas. An `adventure` is the top-level dataset; each
+  `map` belongs to one adventure via `adventureId`.
+- `src/routes.ts` / `src/paths.ts` — route table and URL builders: `/` (adventures), `/:adventureId` (its maps),
+  `/:adventureId/:mapId` (one map). Pages live in `src/pages/`, the shared frame in
+  `src/layouts/`.
 - `src/state/` — Jotai atoms. `databaseAtom` opens the database; components suspend on it.
+- `src/i18n/` — i18next setup and the bundled `en`/`de` translations. `en.ts` is the source of
+  truth for keys; a key missing from `de.ts` is a type error.
 - `src/components/PwaStatus.tsx` — registers the service worker and prompts for updates.
 - `vite.config.ts` — Vite, PWA manifest/precache and Vitest configuration.
 
 ## Notes
 
+- Routes use the History API. Offline, the service worker answers every navigation with
+  `index.html`; for the very first online visit to a deep link, the host must do the same
+  (SPA fallback).
 - Everything Vite emits is precached, so the app starts with no network after the first visit.
 - Schema validation runs in development only. Set `VITE_RXDB_DEV_MODE=true` (e.g. in
   `.env.local`) to also load RxDB's dev-mode plugin for readable error messages; it is off by

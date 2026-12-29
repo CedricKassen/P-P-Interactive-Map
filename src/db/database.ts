@@ -1,9 +1,11 @@
 import { addRxPlugin, createRxDatabase, type RxDatabase, type RxStorage } from 'rxdb'
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
-import { placeSchema, type PlaceCollection } from './schemas/place'
+import { adventureSchema, type AdventureCollection } from './schemas/adventure'
+import { mapSchema, type MapCollection } from './schemas/map'
 
 export type AppCollections = {
-  places: PlaceCollection
+  adventures: AdventureCollection
+  maps: MapCollection
 }
 
 export type AppDatabase = RxDatabase<AppCollections>
@@ -51,7 +53,8 @@ export async function createDatabase({
   })
 
   await db.addCollections({
-    places: { schema: placeSchema },
+    adventures: { schema: adventureSchema },
+    maps: { schema: mapSchema },
   })
 
   return db

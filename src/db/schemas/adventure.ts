@@ -6,11 +6,11 @@ import {
 } from 'rxdb'
 
 /**
- * Example collection. Replace or extend it with the real domain model.
+ * The top-level dataset: everything else (maps, …) belongs to an adventure.
  * Bump `version` and add a migration strategy whenever the shape changes.
  */
-const placeSchemaLiteral = {
-  title: 'place',
+const adventureSchemaLiteral = {
+  title: 'adventure',
   version: 0,
   primaryKey: 'id',
   type: 'object',
@@ -23,9 +23,9 @@ const placeSchemaLiteral = {
   indexes: ['name'],
 } as const
 
-const typedSchema = toTypedRxJsonSchema(placeSchemaLiteral)
+const typedSchema = toTypedRxJsonSchema(adventureSchemaLiteral)
 
-export type PlaceDocType = ExtractDocumentTypeFromTypedRxJsonSchema<typeof typedSchema>
-export type PlaceCollection = RxCollection<PlaceDocType>
+export type AdventureDocType = ExtractDocumentTypeFromTypedRxJsonSchema<typeof typedSchema>
+export type AdventureCollection = RxCollection<AdventureDocType>
 
-export const placeSchema: RxJsonSchema<PlaceDocType> = typedSchema
+export const adventureSchema: RxJsonSchema<AdventureDocType> = typedSchema

@@ -1,7 +1,9 @@
+import { useTranslation } from 'react-i18next'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
 /** Registers the service worker and tells the user about offline/update state. */
 export function PwaStatus() {
+  const { t } = useTranslation()
   const {
     offlineReady: [offlineReady, setOfflineReady],
     needRefresh: [needRefresh, setNeedRefresh],
@@ -14,13 +16,13 @@ export function PwaStatus() {
     <div className="pwa-status" role="status">
       {needRefresh ? (
         <>
-          <span>A new version is available.</span>
+          <span>{t('pwa.updateAvailable')}</span>
           <button type="button" onClick={() => void updateServiceWorker()}>
-            Reload
+            {t('pwa.reload')}
           </button>
         </>
       ) : (
-        <span>Ready to work offline.</span>
+        <span>{t('pwa.offlineReady')}</span>
       )}
       <button
         type="button"
@@ -29,7 +31,7 @@ export function PwaStatus() {
           setNeedRefresh(false)
         }}
       >
-        Dismiss
+        {t('pwa.dismiss')}
       </button>
     </div>
   )
