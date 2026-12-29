@@ -36,6 +36,8 @@ async function renderApp(initialPath = '/') {
       </Provider>,
     )
   })
+  // Interacting while the database is still opening would suspend outside of act.
+  await waitFor(() => expect(screen.queryByText('Opening local database…')).not.toBeInTheDocument())
   return router
 }
 
@@ -85,14 +87,63 @@ test('adds a player with a name and a color', async () => {
   expect(swatch).toHaveStyle({ backgroundColor: '#00ff00' })
 })
 
+test('an enemy needs a type from the catalogue', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  await openNewAdventure(user, 'Lost Mine')
+
+  // Without enemy types there is no form, only a pointer to the catalogue.
+  expect(screen.queryByLabelText('New enemy')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Open catalogue' }))
+
+  for (const type of ['Beast', 'Undead']) {
+    await user.type(await screen.findByLabelText('New enemy type'), type)
+    await user.click(screen.getByRole('button', { name: 'Add enemy type' }))
+    await screen.findByText(type)
+  }
+  await user.type(screen.getByLabelText('New item'), 'Rope')
+  await user.click(screen.getByRole('button', { name: 'Add item' }))
+  await screen.findByText('Rope')
+
+  await user.click(screen.getByRole('link', { name: 'Adventures' }))
+  await user.click(await screen.findByRole('link', { name: 'Lost Mine' }))
+
+  // Only enemy types are offered, not items.
+  const typeSelect = await screen.findByLabelText('Type')
+  expect(
+    within(typeSelect)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['Beast', 'Undead'])
+  await user.type(screen.getByLabelText('New enemy'), 'Zombie')
+  await user.selectOptions(typeSelect, 'Undead')
+  await user.click(screen.getByRole('button', { name: 'Add enemy' }))
+
+  const zombie = (await screen.findByText('Zombie')).closest('li')!
+  expect(within(zombie).getByText('Undead')).toBeInTheDocument()
+
+  // A type that is in use cannot be deleted from the catalogue.
+  await user.click(screen.getByRole('link', { name: 'Catalogue' }))
+  await user.click(await screen.findByRole('button', { name: 'Delete Undead' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('“Undead” cannot be deleted')
+  expect(screen.getByText('Undead')).toBeInTheDocument()
+})
+
 test('groups enemies by dragging them onto "New group" and onto existing groups', async () => {
   const user = userEvent.setup()
+  const db = await store.get(databaseAtom)
+  await db.catalogue.insert({
+    id: 'type-1',
+    kind: 'enemy',
+    name: 'Humanoid',
+    createdAt: new Date().toISOString(),
+  })
   await renderApp()
   await openNewAdventure(user, 'Lost Mine')
 
   const enemies = screen.getByRole('region', { name: 'Enemies' })
   for (const name of ['Goblin', 'Orc']) {
-    await user.type(within(enemies).getByLabelText('New enemy'), name)
+    await user.type(await within(enemies).findByLabelText('New enemy'), name)
     await user.click(within(enemies).getByRole('button', { name: 'Add enemy' }))
     await within(enemies).findByText(name)
   }

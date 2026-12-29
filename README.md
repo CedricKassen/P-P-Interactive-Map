@@ -25,8 +25,10 @@ pnpm dev
 ## Layout
 
 - `src/db/` — RxDB database and collection schemas. An `adventure` is the top-level dataset; maps,
-  players, enemies and enemy groups each belong to one adventure via `adventureId`.
-- `src/routes.ts` / `src/paths.ts` — route table and URL builders: `/` (adventures),
+  players, enemies and enemy groups each belong to one adventure via `adventureId`. The
+  `catalogue` is global: its entries (enemy types, items) are referenced by id, e.g. an enemy's
+  `typeId`.
+- `src/routes.ts` / `src/paths.ts` — route table and URL builders: `/` (adventures), `/catalogue`,
   `/:adventureId` (its maps, players and enemies), `/:adventureId/:mapId` (one map). Pages live in `src/pages/`, the shared frame in
   `src/layouts/`.
 - `src/state/` — Jotai atoms. `databaseAtom` opens the database; components suspend on it.

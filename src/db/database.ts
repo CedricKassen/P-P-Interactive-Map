@@ -1,12 +1,16 @@
 import { addRxPlugin, createRxDatabase, type RxDatabase, type RxStorage } from 'rxdb'
+import { RxDBMigrationSchemaPlugin } from 'rxdb/plugins/migration-schema'
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
 import { adventureSchema, type AdventureCollection } from './schemas/adventure'
-import { enemySchema, type EnemyCollection } from './schemas/enemy'
+import { catalogueEntrySchema, type CatalogueEntryCollection } from './schemas/catalogueEntry'
+import { enemyMigrationStrategies, enemySchema, type EnemyCollection } from './schemas/enemy'
 import { enemyGroupSchema, type EnemyGroupCollection } from './schemas/enemyGroup'
 import { mapSchema, type MapCollection } from './schemas/map'
 import { playerSchema, type PlayerCollection } from './schemas/player'
 
 export type AppCollections = {
+  /** Global: shared by all adventures. */
+  catalogue: CatalogueEntryCollection
   adventures: AdventureCollection
   maps: MapCollection
   players: PlayerCollection
@@ -15,6 +19,9 @@ export type AppCollections = {
 }
 
 export type AppDatabase = RxDatabase<AppCollections>
+
+// Needed whenever a collection schema has a version above 0.
+addRxPlugin(RxDBMigrationSchemaPlugin)
 
 export const DATABASE_NAME = 'pp-interactive-map'
 
@@ -58,11 +65,15 @@ export async function createDatabase({
     closeDuplicates: import.meta.env.DEV,
   })
 
+  // The catalogue comes first: migrations of other collections may write to it.
+  await db.addCollections({
+    catalogue: { schema: catalogueEntrySchema },
+  })
   await db.addCollections({
     adventures: { schema: adventureSchema },
     maps: { schema: mapSchema },
     players: { schema: playerSchema },
-    enemies: { schema: enemySchema },
+    enemies: { schema: enemySchema, migrationStrategies: enemyMigrationStrategies },
     enemyGroups: { schema: enemyGroupSchema },
   })
 

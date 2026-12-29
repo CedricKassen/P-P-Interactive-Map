@@ -1,7 +1,11 @@
+import { createRxDatabase } from 'rxdb'
+import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { deleteAdventure } from './adventures'
+import { deleteCatalogueEntry } from './catalogue'
 import { createDatabase, type AppDatabase } from './database'
 import { addEnemyToGroup, addEnemyToNewGroup, deleteEnemy, removeEnemyFromGroup } from './enemies'
+import { LEGACY_ENEMY_TYPE_ID } from './schemas/enemy'
 
 let db: AppDatabase
 
@@ -15,7 +19,7 @@ afterEach(async () => {
 
 const createdAt = new Date().toISOString()
 const hero = { name: 'Hero', color: '#3b82f6' }
-const goblin = { name: 'Goblin', color: '#ef4444' }
+const goblin = { name: 'Goblin', color: '#ef4444', typeId: 't1' }
 
 async function ids(collection: { find(): { exec(): Promise<{ primary: string }[]> } }) {
   return (await collection.find().exec()).map((doc) => doc.primary)
@@ -113,4 +117,61 @@ test('rejects a color that is not a hex color', async () => {
 test('rejects documents that do not match the schema', async () => {
   // @ts-expect-error adventureId is required
   await expect(db.maps.insert({ id: 'm1', name: 'Nowhere', createdAt })).rejects.toThrow()
+})
+
+test('a catalogue entry cannot be deleted while an enemy uses it', async () => {
+  await db.catalogue.bulkInsert([
+    { id: 't1', kind: 'enemy', name: 'Goblin', createdAt },
+    { id: 'i1', kind: 'item', name: 'Rope', createdAt },
+  ])
+  await db.enemies.insert({ id: 'e1', adventureId: 'a1', ...goblin, createdAt })
+
+  expect(await deleteCatalogueEntry(db, 't1')).toBe(false)
+  expect(await deleteCatalogueEntry(db, 'i1')).toBe(true)
+  expect(await ids(db.catalogue)).toEqual(['t1'])
+
+  await deleteEnemy(db, 'e1')
+  expect(await deleteCatalogueEntry(db, 't1')).toBe(true)
+})
+
+test('enemies stored before types existed are migrated to an "Unknown" type', async () => {
+  const name = `test-${crypto.randomUUID()}`
+  const legacy = await createRxDatabase({ name, storage: getRxStorageDexie() })
+  await legacy.addCollections({
+    enemies: {
+      schema: {
+        version: 0,
+        primaryKey: 'id',
+        type: 'object',
+        properties: {
+          id: { type: 'string', maxLength: 36 },
+          adventureId: { type: 'string', maxLength: 36 },
+          name: { type: 'string', maxLength: 200 },
+          color: { type: 'string', maxLength: 7 },
+          groupId: { type: 'string', maxLength: 36 },
+          createdAt: { type: 'string', maxLength: 30 },
+        },
+        required: ['id', 'adventureId', 'name', 'color', 'createdAt'],
+        indexes: [['adventureId', 'name']],
+      },
+    },
+  })
+  await legacy.enemies!.bulkInsert([
+    { id: 'e1', adventureId: 'a1', name: 'Goblin', color: '#ef4444', createdAt },
+    { id: 'e2', adventureId: 'a1', name: 'Orc', color: '#ef4444', groupId: 'g1', createdAt },
+  ])
+  await legacy.close()
+
+  const migrated = await createDatabase({ name })
+  try {
+    const enemies = await migrated.enemies.find({ sort: [{ id: 'asc' }] }).exec()
+    expect(enemies.map((enemy) => enemy.toJSON())).toEqual([
+      expect.objectContaining({ id: 'e1', name: 'Goblin', typeId: LEGACY_ENEMY_TYPE_ID }),
+      expect.objectContaining({ id: 'e2', groupId: 'g1', typeId: LEGACY_ENEMY_TYPE_ID }),
+    ])
+    const type = await migrated.catalogue.findOne(LEGACY_ENEMY_TYPE_ID).exec()
+    expect(type?.toJSON()).toMatchObject({ kind: 'enemy', name: 'Unknown' })
+  } finally {
+    await migrated.remove()
+  }
 })

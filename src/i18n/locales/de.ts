@@ -5,6 +5,9 @@ export const de: Translation = {
     title: 'P&P Interaktive Karte',
     openingDatabase: 'Lokale Datenbank wird geöffnet…',
   },
+  nav: {
+    label: 'Hauptnavigation',
+  },
   language: {
     label: 'Sprache',
   },
@@ -36,11 +39,30 @@ export const de: Translation = {
     heading: 'Gegner',
     new: 'Neuer Gegner',
     add: 'Gegner hinzufügen',
+    type: 'Typ',
+    noTypes: 'Gegner brauchen einen Typ. Lege zuerst einen Gegnertyp im Katalog an.',
+    openCatalogue: 'Katalog öffnen',
     empty: 'Dieses Abenteuer hat noch keine Gegner.',
     ungrouped: 'Gegner ohne Gruppe',
     group: 'Gegnergruppe {{number}}',
     newGroup: 'Neue Gruppe',
     newGroupHint: 'Ziehe einen Gegner hierher, um eine neue Gruppe zu beginnen.',
+  },
+  catalogue: {
+    heading: 'Katalog',
+    inUse: '„{{name}}“ kann nicht gelöscht werden, da es noch verwendet wird.',
+    enemy: {
+      heading: 'Gegnertypen',
+      new: 'Neuer Gegnertyp',
+      add: 'Gegnertyp hinzufügen',
+      empty: 'Noch keine Gegnertypen vorhanden.',
+    },
+    item: {
+      heading: 'Gegenstände',
+      new: 'Neuer Gegenstand',
+      add: 'Gegenstand hinzufügen',
+      empty: 'Noch keine Gegenstände vorhanden.',
+    },
   },
   notFound: {
     heading: 'Seite nicht gefunden',

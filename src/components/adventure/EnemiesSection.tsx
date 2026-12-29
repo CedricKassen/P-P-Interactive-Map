@@ -9,12 +9,18 @@ import {
   deleteEnemy,
   removeEnemyFromGroup,
 } from '../../db/enemies'
+import type { CatalogueEntryDocType } from '../../db/schemas/catalogueEntry'
 import type { EnemyDocType } from '../../db/schemas/enemy'
 import type { EnemyGroupDocType } from '../../db/schemas/enemyGroup'
-import { AddCharacterForm } from '../AddCharacterForm'
 import { ColorSwatch } from '../ColorSwatch'
+import { AddEnemyForm } from './AddEnemyForm'
 
 type Enemy = RxDocument<EnemyDocType>
+
+const enemyTypesQuery: MangoQuery<CatalogueEntryDocType> = {
+  selector: { kind: 'enemy' },
+  sort: [{ name: 'asc' }],
+}
 
 /**
  * Enemies of an adventure, arranged by group. Groups have no name or controls
@@ -40,6 +46,11 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
     collection: 'enemyGroups',
     query: groupsQuery,
   })
+  const { results: types } = useLiveRxQuery<CatalogueEntryDocType>({
+    collection: 'catalogue',
+    query: enemyTypesQuery,
+  })
+  const typeNames = new Map(types.map((type) => [type.id, type.name]))
   const [draggedId, setDraggedId] = useState<string | null>(null)
 
   const groupIds = new Set(groups.map((group) => group.id))
@@ -69,6 +80,7 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
         >
           <ColorSwatch color={enemy.color} />
           <span>{enemy.name}</span>
+          <span className="enemy-type">{typeNames.get(enemy.typeId)}</span>
           <button
             type="button"
             aria-label={t('common.delete', { name: enemy.name })}
@@ -84,16 +96,13 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
   return (
     <section aria-labelledby="enemies-heading">
       <h3 id="enemies-heading">{t('enemies.heading')}</h3>
-      <AddCharacterForm
-        label={t('enemies.new')}
-        submitLabel={t('enemies.add')}
-        defaultColor="#ef4444"
-        onAdd={({ name, color }) =>
+      <AddEnemyForm
+        types={types}
+        onAdd={(enemy) =>
           db.enemies.insert({
             id: crypto.randomUUID(),
             adventureId,
-            name,
-            color,
+            ...enemy,
             createdAt: new Date().toISOString(),
           })
         }

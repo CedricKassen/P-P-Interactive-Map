@@ -4,6 +4,9 @@ export const en = {
     title: 'P&P Interactive Map',
     openingDatabase: 'Opening local database…',
   },
+  nav: {
+    label: 'Main',
+  },
   language: {
     label: 'Language',
   },
@@ -35,11 +38,30 @@ export const en = {
     heading: 'Enemies',
     new: 'New enemy',
     add: 'Add enemy',
+    type: 'Type',
+    noTypes: 'Enemies need a type. Add an enemy type to the catalogue first.',
+    openCatalogue: 'Open catalogue',
     empty: 'This adventure has no enemies yet.',
     ungrouped: 'Ungrouped enemies',
     group: 'Enemy group {{number}}',
     newGroup: 'New group',
     newGroupHint: 'Drag an enemy here to start a new group.',
+  },
+  catalogue: {
+    heading: 'Catalogue',
+    inUse: '“{{name}}” cannot be deleted because it is still in use.',
+    enemy: {
+      heading: 'Enemy types',
+      new: 'New enemy type',
+      add: 'Add enemy type',
+      empty: 'No enemy types yet.',
+    },
+    item: {
+      heading: 'Items',
+      new: 'New item',
+      add: 'Add item',
+      empty: 'No items yet.',
+    },
   },
   notFound: {
     heading: 'Page not found',
