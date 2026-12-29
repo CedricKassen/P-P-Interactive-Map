@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { TOKEN_RADIUS } from './components/map/drawMap'
+import type { DoorDocType } from './db/schemas/connection'
 import {
   database,
   dragFromList,
@@ -227,7 +228,18 @@ test('the table view hides an enemy until a player stands in its room', async ()
   const db = await database()
   const { id: mapId, adventureId } = (await db.maps.toCollection().first())!
   const createdAt = new Date().toISOString()
-  // A room of four by three cells with a goblin in it.
+  // A room of four by three cells with a goblin in it, and a door that leads outside.
+  const door: DoorDocType = {
+    id: 'front',
+    adventureId,
+    mapId,
+    kind: 'door',
+    roomId: 'r1',
+    side: 'east',
+    offset: 1,
+    createdAt,
+  }
+  await db.connections.add(door)
   await db.rooms.add({
     id: 'r1',
     adventureId,
@@ -259,11 +271,10 @@ test('the table view hides an enemy until a player stands in its room', async ()
     floor: 0,
     createdAt,
   })
+  // The game master sees everyone. Once the goblin is there, so is the door: Aria can stay outside.
+  await within(canvas).findByRole('button', { name: 'Goblin' })
   dragFromList('Aria', { clientX: 500, clientY: 300 })
   await within(canvas).findByRole('button', { name: 'Aria' })
-
-  // The game master sees everyone.
-  await within(canvas).findByRole('button', { name: 'Goblin' })
   expect(paintedAt(canvas, 'Goblin')).toEqual({ x: 100, y: 100 })
   expect(floorButton(0)).toHaveAccessibleName('Floor 0, rooms: 1, tokens: 2')
 
@@ -553,11 +564,34 @@ test('the select tool moves tokens and rooms; at the table only tokens move', as
   const drawn = [{ x: 6, y: 6, width: 3, height: 3, floor: 0 }]
   await waitFor(async () => expect(await storedRooms()).toEqual(drawn))
 
-  // At the table a drag on the room pans (there and back), and one on the token moves it.
+  // At the table a drag on the room pans (there and back), and one on the token moves it. The
+  // room has no door that leads outside, so a player that is moved ends up inside it.
   const run = await runSession(user)
   dragOnCanvas(run, [310, 310], [360, 340], [310, 310])
   dragOnCanvas(run, [170, 120], [203, 137])
-  await waitFor(async () => expect(await storedPlacements()).toMatchObject([{ x: 203, y: 137 }]))
+  await waitFor(async () => expect(await storedPlacements()).toMatchObject([{ x: 300, y: 300 }]))
+  expect(paintedAt(run, 'Aria')).toEqual({ x: 300, y: 300 })
   expect(await storedRooms()).toEqual(drawn)
   expect(paintedRects(run)).toContainEqual([300, 300, 150, 150])
+
+  // With a door to the outside, the player goes where it is dragged. Enemies always do.
+  const { id: mapId, adventureId } = (await db.maps.toCollection().first())!
+  const room = (await db.rooms.toCollection().first())!
+  const painted = lastFrame(run).length
+  const door: DoorDocType = {
+    id: 'front',
+    adventureId,
+    mapId,
+    kind: 'door',
+    roomId: room.id,
+    side: 'north',
+    offset: 0,
+    createdAt: room.createdAt,
+  }
+  await db.connections.add(door)
+  // The door is painted once it has arrived from storage, along with where Aria now stands.
+  await waitFor(() => expect(lastFrame(run).length).toBeGreaterThan(painted))
+  dragOnCanvas(run, [300, 300], [550, 390], [600, 400])
+  expect(paintedAt(run, 'Aria')).toEqual({ x: 600, y: 400 })
+  await waitFor(async () => expect(await storedPlacements()).toMatchObject([{ x: 600, y: 400 }]))
 })

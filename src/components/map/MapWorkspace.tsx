@@ -9,6 +9,7 @@ import {
   placeOnMap,
   removePlacement,
   type Point,
+  type Settle,
 } from '../../db/placements'
 import { applyPlanEdit, type PlanEdit } from '../../db/plan'
 import { useDatabase } from '../../hooks/useDatabase'
@@ -21,6 +22,7 @@ import { paths } from '../../paths'
 import { useToast } from '../../state/toasts'
 import { Icon } from '../ui/Icon'
 import { Menu } from '../ui/Menu'
+import { confine, confineTo } from './confine'
 import { TOOLS, type Tool } from './editTools'
 import { FloorRail, type FloorSummary } from './FloorRail'
 import { Inspector } from './Inspector'
@@ -190,6 +192,11 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   }
 
   const nameOf = (tokenId: string) => tokens.find((token) => token.id === tokenId)?.name ?? ''
+  /** Players stay inside where a floor cannot be left; enemies stand wherever they are put. */
+  const settleFor = (tokenId: string): Settle | undefined =>
+    tokens.find((token) => token.id === tokenId)?.kind === 'player'
+      ? (onFloor, to) => confine(plan, onFloor, to)
+      : undefined
   const place = (character: MapCharacter, at: Point) => {
     setPlacingId(null)
     run(t('map.history.tokenPlaced', { name: character.name }), () =>
@@ -198,7 +205,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
         mapId,
         kind: character.kind,
         characterId: character.id,
-        at,
+        at: character.kind === 'player' ? confineTo(floorPlan, at) : at,
         floor,
       }),
     )
@@ -210,7 +217,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const changeTokenFloor = (id: string, by: number) =>
     run(
       t('map.history.tokenFloor', { name: nameOf(id) }),
-      () => changePlacementFloor(db, id, by),
+      () => changePlacementFloor(db, id, by, settleFor(id)),
       `floor:${id}`,
     )
 
@@ -411,7 +418,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
           onNudgeToken={(id, by) =>
             run(
               t('map.history.tokenMoved', { name: nameOf(id) }),
-              () => nudgePlacement(db, id, by),
+              () => nudgePlacement(db, id, by, settleFor(id)),
               `nudge:${id}`,
             )
           }

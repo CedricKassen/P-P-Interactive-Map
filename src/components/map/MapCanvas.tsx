@@ -12,6 +12,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { CellRect, PlanEdit } from '../../db/plan'
 import { GRID_SIZE, type Point } from '../../db/placements'
+import { confineTo } from './confine'
 import { drawMap, tokenAt, type MapToken } from './drawMap'
 import {
   beginGesture,
@@ -136,7 +137,7 @@ const TOKEN_MARGIN = GRID_SIZE
 type Gesture =
   | { type: 'pan'; start: Point; moved: boolean }
   | { type: 'pinch' }
-  | { type: 'token'; id: string; grabbedAt: Point; origin: Point; moved: boolean }
+  | { type: 'token'; id: string; player: boolean; grabbedAt: Point; origin: Point; moved: boolean }
   /** A tool of the edit mode is at work; see `editGesture`. */
   | { type: 'edit' }
 
@@ -153,7 +154,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  * Zooming scales the grid and the distances between tokens, not the tokens.
  *
  * - Drag the background to pan; wheel or pinch to zoom.
- * - Drag a token to move it freely (tokens do not snap to the grid). Tap it to
+ * - Drag a token to move it freely (tokens do not snap to the grid; players
+ *   stay inside the rooms unless the floor has a way out, see `confine.ts`). Tap it to
  *   select it: what can be done with a selected token is up to whoever uses
  *   this component, which is told about the selection.
  * - While someone is being placed, a tap anywhere says where.
@@ -441,10 +443,14 @@ export function MapCanvas({
   })
 
   /** Where a dragged token is, in map coordinates, with the pointer at a canvas position. */
-  const tokenDragPosition = (drag: Gesture & { type: 'token' }, pointer: Point): Point => ({
-    x: drag.origin.x + (pointer.x - drag.grabbedAt.x) / view.scale,
-    y: drag.origin.y + (pointer.y - drag.grabbedAt.y) / view.scale,
-  })
+  const tokenDragPosition = (drag: Gesture & { type: 'token' }, pointer: Point): Point => {
+    const position = {
+      x: drag.origin.x + (pointer.x - drag.grabbedAt.x) / view.scale,
+      y: drag.origin.y + (pointer.y - drag.grabbedAt.y) / view.scale,
+    }
+    // A player stops at the walls of a floor that cannot be left.
+    return drag.player ? confineTo(floorPlan, position) : position
+  }
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
     const position = toCanvas(event)
@@ -480,6 +486,7 @@ export function MapCanvas({
       gesture.current = {
         type: 'token',
         id: token.id,
+        player: token.kind === 'player',
         grabbedAt: position,
         origin: { x: token.x, y: token.y },
         moved: false,

@@ -6,6 +6,8 @@ export const GRID_SIZE = 50
 
 export type Point = { x: number; y: number }
 
+const pointOf = ({ x, y }: Point): Point => ({ x, y })
+
 /** One placement per character and map, so the pair is the identity. */
 export function placementId(mapId: string, characterId: string): string {
   return `${mapId}:${characterId}`
@@ -50,27 +52,48 @@ export async function movePlacement(db: AppDatabase, id: string, to: Point): Pro
 }
 
 /**
+ * Says where a placement that is headed for a position on a floor comes to
+ * stand: for whoever cannot stand just anywhere (see `confine.ts`).
+ */
+export type Settle = (floor: number, to: Point) => Point
+
+/**
  * Moves a placement relative to wherever it is stored right now. Unlike
  * `movePlacement`, several of these in quick succession add up, even when the
- * caller has not seen the result of the previous one yet.
+ * caller has not seen the result of the previous one yet. `settle` has the
+ * last word on where each step ends.
  */
-export async function nudgePlacement(db: AppDatabase, id: string, by: Point): Promise<void> {
+export async function nudgePlacement(
+  db: AppDatabase,
+  id: string,
+  by: Point,
+  settle?: Settle,
+): Promise<void> {
   await db.placements
     .where('id')
     .equals(id)
     .modify((placement) => {
-      placement.x += by.x
-      placement.y += by.y
+      const to = { x: placement.x + by.x, y: placement.y + by.y }
+      Object.assign(placement, settle ? settle(placement.floor, to) : to)
     })
 }
 
-/** Moves a placement `by` floors up (or, if negative, down). It keeps its position. */
-export async function changePlacementFloor(db: AppDatabase, id: string, by: number): Promise<void> {
+/**
+ * Moves a placement `by` floors up (or, if negative, down). It keeps its
+ * position, unless `settle` says it cannot stand there on that floor.
+ */
+export async function changePlacementFloor(
+  db: AppDatabase,
+  id: string,
+  by: number,
+  settle?: Settle,
+): Promise<void> {
   await db.placements
     .where('id')
     .equals(id)
     .modify((placement) => {
       placement.floor += by
+      if (settle) Object.assign(placement, settle(placement.floor, pointOf(placement)))
     })
 }
 
