@@ -93,7 +93,7 @@ export const en = {
       editMap: 'Edit this map',
       tableView: 'Table view',
       tableViewHint:
-        'For when the players can see the screen: hides the list of players and enemies.',
+        'For when the players can see the screen: hides the list of players and enemies, and every enemy on the map until a player enters its room.',
       exitTableView: 'Game master view',
       keepAwake: 'Keep the screen on',
     },

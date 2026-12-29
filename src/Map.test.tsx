@@ -47,6 +47,8 @@ async function storedPlacements() {
 
 const zoomShown = () => within(screen.getByRole('group', { name: 'Zoom' })).getByRole('status')
 const tap = (canvas: HTMLElement, x: number, y: number) => dragOnCanvas(canvas, [x, y])
+const floorButton = (number: number) =>
+  screen.getByRole('button', { name: new RegExp(`^Floor ${number},`) })
 
 test('places a player on a map, moves it by keyboard and by dragging, and takes it off', async () => {
   const user = userEvent.setup()
@@ -217,6 +219,71 @@ test('the table view hides the list of players and enemies until it is left agai
 
   await user.click(screen.getByRole('button', { name: 'Game master view' }))
   expect(screen.getByRole('complementary', { name: 'Players and enemies' })).toBeInTheDocument()
+})
+
+test('the table view hides an enemy until a player stands in its room', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMap(user)
+  const db = await database()
+  const { id: mapId, adventureId } = (await db.maps.toCollection().first())!
+  const createdAt = new Date().toISOString()
+  // A room of four by three cells with a goblin in it.
+  await db.rooms.add({
+    id: 'r1',
+    adventureId,
+    mapId,
+    floor: 0,
+    number: 1,
+    x: 1,
+    y: 1,
+    width: 4,
+    height: 3,
+    createdAt,
+  })
+  await db.enemies.add({
+    id: 'e1',
+    adventureId,
+    name: 'Goblin',
+    color: '#ef4444',
+    typeId: 't1',
+    createdAt,
+  })
+  await db.placements.add({
+    id: `${mapId}:e1`,
+    adventureId,
+    mapId,
+    kind: 'enemy',
+    characterId: 'e1',
+    x: 100,
+    y: 100,
+    floor: 0,
+    createdAt,
+  })
+  dragFromList('Aria', { clientX: 500, clientY: 300 })
+  await within(canvas).findByRole('button', { name: 'Aria' })
+
+  // The game master sees everyone.
+  await within(canvas).findByRole('button', { name: 'Goblin' })
+  expect(paintedAt(canvas, 'Goblin')).toEqual({ x: 100, y: 100 })
+  expect(floorButton(0)).toHaveAccessibleName('Floor 0, rooms: 1, tokens: 2')
+
+  // The players see the room, but not who is in it: there is nothing to see, grab or count.
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('menuitemcheckbox', { name: /^Table view/ }))
+  expect(within(canvas).queryByRole('button', { name: 'Goblin' })).not.toBeInTheDocument()
+  expect(paintedAt(canvas, 'Goblin')).toBeNull()
+  expect(paintedAt(canvas, 'Aria')).toEqual({ x: 500, y: 300 })
+  expect(paintedRects(canvas)).toContainEqual([50, 50, 200, 150])
+  expect(floorButton(0)).toHaveAccessibleName('Floor 0, rooms: 1, tokens: 1')
+  dragOnCanvas(canvas, [100, 100], [120, 120], [100, 100])
+  expect(await db.placements.get(`${mapId}:e1`)).toMatchObject({ x: 100, y: 100 })
+
+  // Aria walks in, and the goblin is there; she leaves, and it is out of sight again.
+  dragOnCanvas(canvas, [500, 300], [300, 200], [200, 150])
+  await within(canvas).findByRole('button', { name: 'Goblin' })
+  expect(paintedAt(canvas, 'Goblin')).toEqual({ x: 100, y: 100 })
+  dragOnCanvas(canvas, [200, 150], [300, 200], [500, 300])
+  await waitFor(() => expect(paintedAt(canvas, 'Goblin')).toBeNull())
 })
 
 test('sketches rooms with one drag each and connects them with a door, a hallway and stairs', async () => {
@@ -408,8 +475,6 @@ test('a map can be drawn without pointing at it: rooms, names, doors, stairs and
 test('a map has floors: stairs join them, and tokens stand on one of them', async () => {
   const user = userEvent.setup()
   const canvas = await openMapEditor(user)
-  const floorButton = (number: number) =>
-    screen.getByRole('button', { name: new RegExp(`^Floor ${number},`) })
   dragOnCanvas(canvas, [60, 60], [230, 190])
   await within(canvas).findByRole('button', { name: 'Room 1' })
   await useTool(user, 'Stairs up')

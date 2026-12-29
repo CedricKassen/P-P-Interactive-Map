@@ -95,7 +95,7 @@ export const de: Translation = {
       editMap: 'Diese Karte bearbeiten',
       tableView: 'Tischansicht',
       tableViewHint:
-        'Wenn die Spieler den Bildschirm sehen: blendet die Liste der Spieler und Gegner aus.',
+        'Wenn die Spieler den Bildschirm sehen: blendet die Liste der Spieler und Gegner aus, und jeden Gegner auf der Karte, bis ein Spieler seinen Raum betritt.',
       exitTableView: 'Spielleiteransicht',
       keepAwake: 'Bildschirm anlassen',
     },

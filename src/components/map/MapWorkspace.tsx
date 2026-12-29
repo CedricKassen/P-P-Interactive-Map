@@ -28,6 +28,7 @@ import { MapCanvas, type MapCanvasHandle, type MapMode } from './MapCanvas'
 import { mapToCells, resolveFloor, roomsPerFloor, type PlanSelection } from './plan'
 import { roomAround } from './planActions'
 import { itemKey, labelItems } from './planLabels'
+import { revealedTokens } from './reveal'
 import { TokenBar } from './TokenBar'
 import { TokenTray } from './TokenTray'
 import { ToolRail } from './ToolRail'
@@ -51,8 +52,9 @@ const isWide = () => window.matchMedia?.(WIDE).matches ?? true
  * separate pages:
  *
  * - `run`, for the table: the map, its tokens and its floors. Nothing here can
- *   change the floor plan. A "table view" also hides the list of players and
- *   enemies, for when the players can see the screen.
+ *   change the floor plan. A "table view" is for when the players can see the
+ *   screen: it hides the list of players and enemies, and on the map every
+ *   enemy that no player shares a room with (see `reveal.ts`).
  * - `edit`, for preparing: the drawing tools, an inspector for what is
  *   selected, and the same tokens, so a map can be drawn and populated in one place.
  *
@@ -80,7 +82,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const { t } = useTranslation()
   const db = useDatabase()
   const toast = useToast()
-  const { adventure, map, characters, tokens, plan } = data
+  const { adventure, map, characters, plan } = data
   const adventureId = adventure.id
   const mapId = map.id
   const editing = mode === 'edit'
@@ -106,6 +108,9 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const [keepAwake, setKeepAwake] = useLocalSetting('keep-awake', true)
   const atTable = !editing && tableView
   useWakeLock(!editing && keepAwake)
+  // At the table, whoever the players may not see is not on the map at all:
+  // not painted, not to be grabbed, and not counted on its floor.
+  const tokens = atTable ? revealedTokens(plan, data.tokens) : data.tokens
 
   const history = useMemo(() => createMapHistory(db, mapId), [db, mapId])
   const past = useSyncExternalStore(history.subscribe, history.getState)

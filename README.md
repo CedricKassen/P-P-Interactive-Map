@@ -43,7 +43,9 @@ pnpm dev
   `drawMap.ts` and `drawPlan.ts` paint, `view.ts` holds the pan, zoom and fit maths, `plan.ts` the
   geometry of the floor plan, `editTools.ts` what the pointer does with each tool, and
   `planActions.ts` the same additions without a pointer (a door in a wall, a hallway between two
-  rooms). Rooms and connections snap to the grid; tokens do not. Whatever is on the canvas also
+  rooms), and `reveal.ts` which tokens the players may see in the table view: their own, and
+  enemies only while a player stands in the same room. Rooms and connections snap to the grid;
+  tokens do not. Whatever is on the canvas also
   has a hidden button inside it, and every action a way that is not a drag.
 - `src/db/history.ts` — undo and redo for one map while it is open. Kept in memory, not stored:
   it records what an action changed in the map's rooms, connections and placements.
