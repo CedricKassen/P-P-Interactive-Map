@@ -1,36 +1,63 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 type AddCharacterFormProps = {
-  label: string
-  submitLabel: string
-  defaultColor: string
-  onAdd: (character: { name: string; color: string }) => Promise<unknown>
+  onAdd: (character: {
+    name: string
+    playerName?: string
+    hp?: number
+    color: string
+  }) => Promise<unknown>
 }
 
-/** A name field plus a colour picker; ignores blank names. */
-export function AddCharacterForm({
-  label,
-  submitLabel,
-  defaultColor,
-  onAdd,
-}: AddCharacterFormProps) {
+/**
+ * A new player character: its name, and if wanted who plays it, its life
+ * points and its colour. Ignores a blank character name.
+ */
+export function AddCharacterForm({ onAdd }: AddCharacterFormProps) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
-  const [color, setColor] = useState(defaultColor)
+  const [playerName, setPlayerName] = useState('')
+  const [hp, setHp] = useState('')
+  const [color, setColor] = useState('#3b82f6')
+  const nameField = useRef<HTMLInputElement>(null)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     const trimmed = name.trim()
-    if (!trimmed) return
-    await onAdd({ name: trimmed, color })
+    if (!trimmed) {
+      nameField.current?.focus()
+      return
+    }
+    await onAdd({
+      name: trimmed,
+      // Left out rather than stored blank.
+      ...(playerName.trim() && { playerName: playerName.trim() }),
+      ...(hp.trim() && Number.isFinite(Number(hp)) && { hp: Number(hp) }),
+      color,
+    })
     setName('')
+    setPlayerName('')
+    setHp('')
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} className="add-character">
       <label>
-        {label} <input value={name} onChange={(event) => setName(event.target.value)} />
+        {t('players.new')}{' '}
+        <input ref={nameField} value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label>
+        {t('players.playerName')}{' '}
+        <input
+          value={playerName}
+          maxLength={80}
+          onChange={(event) => setPlayerName(event.target.value)}
+        />
+      </label>
+      <label className="narrow">
+        {t('players.hp')}{' '}
+        <input type="number" value={hp} onChange={(event) => setHp(event.target.value)} />
       </label>
       <input
         type="color"
@@ -38,7 +65,7 @@ export function AddCharacterForm({
         value={color}
         onChange={(event) => setColor(event.target.value)}
       />
-      <button type="submit">{submitLabel}</button>
+      <button type="submit">{t('players.add')}</button>
     </form>
   )
 }

@@ -33,7 +33,18 @@ pnpm dev
   the bar of a selected item adds it there by name. The adventure page lists them with their map. `rooms` and `connections` (doors, hallways,
   stairs) are the floor plan of a map; see `schemas/connection.ts` for what each connection is. The
   `catalogue` is global: its entries (enemy types, items) are referenced by id, e.g. an enemy's
-  `typeId`. Writes that touch several tables run in one transaction.
+  `typeId`. A player is a character: its name, who plays it and its life points. An enemy has
+  life points, an attack value, spell points and an initiative bonus, none of which has to be set,
+  and a list of what it drops when killed: names, typed or taken from the catalogue's items, with
+  no tie to the catalogue. All of these are edited on the adventure page. An enemy can be marked
+  as slain and an item as picked up, there or in the bar of its token on a map: it stays where it
+  is and its token is drawn faded and crossed out.
+  Beside a map, in the editor and while running a session, the panel
+  shows the selected token's own inspector (`CharacterInspector.tsx`, `ItemInspector.tsx`) with
+  the same fields. What an enemy drops is changed only in the editor (and on the adventure page):
+  a session shows the list to read, the table view only once the enemy is slain. In the table view that inspector is all the panel shows, and only while
+  a token is selected; in the game master view its place says so when none is.
+  Writes that touch several tables run in one transaction.
 - `src/routes.ts` / `src/paths.ts` — route table and URL builders: `/` (adventures), `/catalogue`,
   `/:adventureId` (its maps, players and enemies), `/:adventureId/:mapId` (a map as run at the
   table) and `/:adventureId/:mapId/edit` (the same map with the drawing tools). Pages live in

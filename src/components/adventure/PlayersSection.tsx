@@ -5,6 +5,7 @@ import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
 import { useMapsByCharacter } from '../../hooks/useMapsByCharacter'
 import { AddCharacterForm } from '../AddCharacterForm'
 import { CharacterRow } from './CharacterRow'
+import { PlayerFields } from './PlayerFields'
 
 export function PlayersSection({ adventureId }: { adventureId: string }) {
   const { t } = useTranslation()
@@ -32,20 +33,20 @@ export function PlayersSection({ adventureId }: { adventureId: string }) {
               onRename={(name) => db.players.update(player.id, { name })}
               onRecolor={(color) => db.players.update(player.id, { color })}
               onDelete={() => deleteWithUndo(player.name, () => deletePlayer(db, player.id))}
-            />
+            >
+              <div className="row-extra">
+                <PlayerFields player={player} />
+              </div>
+            </CharacterRow>
           ))}
         </ul>
       )}
       <AddCharacterForm
-        label={t('players.new')}
-        submitLabel={t('players.add')}
-        defaultColor="#3b82f6"
-        onAdd={({ name, color }) =>
+        onAdd={(player) =>
           db.players.add({
             id: crypto.randomUUID(),
             adventureId,
-            name,
-            color,
+            ...player,
             createdAt: new Date().toISOString(),
           })
         }

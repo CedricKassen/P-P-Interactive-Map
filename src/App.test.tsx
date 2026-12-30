@@ -91,7 +91,7 @@ test('an adventure says what is still missing before a session', async () => {
     '3Add the enemies they will meet (to do)',
   ])
 
-  await user.type(screen.getByLabelText('New player'), 'Aria')
+  await user.type(screen.getByLabelText('New character'), 'Aria')
   await user.click(screen.getByRole('button', { name: 'Add player' }))
   await waitFor(() => expect(steps()[1]).toBe('Add the players (done)'))
 })
@@ -150,7 +150,7 @@ test('players are added with a colour, renamed and recoloured in place, and dele
   const db = await database()
 
   const players = screen.getByRole('region', { name: 'Players' })
-  await user.type(within(players).getByLabelText('New player'), 'Aria')
+  await user.type(within(players).getByLabelText('New character'), 'Aria')
   fireEvent.change(within(players).getByLabelText('Color'), { target: { value: '#00ff00' } })
   await user.click(within(players).getByRole('button', { name: 'Add player' }))
 
@@ -450,4 +450,115 @@ test('the adventure lists the items on its maps: renamed, found and deleted from
   await user.click(screen.getByRole('button', { name: 'Undo' }))
   expect(await items.findByText('Chest')).toBeInTheDocument()
   expect(await db.placements.count()).toBe(1)
+})
+
+test('a character has a player and life points, set when it is added or in its row', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  await openNewAdventure(user, 'Lost Mine')
+  const db = await database()
+
+  const players = screen.getByRole('region', { name: 'Players' })
+  await user.type(within(players).getByLabelText('New character'), 'Aria')
+  await user.type(within(players).getByLabelText('Played by'), 'Tom')
+  await user.click(within(players).getByRole('button', { name: 'Add player' }))
+  await user.type(within(players).getByLabelText('New character'), 'Borin')
+  await user.click(within(players).getByRole('button', { name: 'Add player' }))
+
+  expect(await within(players).findByLabelText('Player of Aria')).toHaveValue('Tom')
+  // Nothing is stored for what was left blank.
+  const borin = (await db.players.toArray()).find((player) => player.name === 'Borin')
+  expect(borin).not.toHaveProperty('playerName')
+  expect(borin).not.toHaveProperty('hp')
+
+  await user.type(within(players).getByLabelText('Life points of Aria'), '31{Enter}')
+  await user.type(within(players).getByLabelText('Player of Borin'), 'Kim')
+  await user.tab()
+  await waitFor(async () =>
+    expect(await db.players.orderBy('[adventureId+name]').toArray()).toMatchObject([
+      { name: 'Aria', playerName: 'Tom', hp: 31 },
+      { name: 'Borin', playerName: 'Kim' },
+    ]),
+  )
+
+  // Emptied, it is not set any more.
+  await user.clear(within(players).getByLabelText('Life points of Aria'))
+  await user.tab()
+  await waitFor(async () => {
+    const aria = (await db.players.toArray()).find((player) => player.name === 'Aria')
+    expect(aria).not.toHaveProperty('hp')
+  })
+})
+
+test('an enemy has values and a list of what it drops, new or from the catalogue', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  await openNewAdventure(user, 'Lost Mine')
+  const db = await database()
+  await db.catalogue.add({ id: 'c1', kind: 'item', name: 'Rusty key', createdAt: '2026-01-01' })
+
+  const enemies = screen.getByRole('region', { name: 'Enemies' })
+  await user.type(within(enemies).getByLabelText('New enemy'), 'Snik')
+  await user.type(within(enemies).getByLabelText('Type'), 'Goblin')
+  await user.click(within(enemies).getByRole('button', { name: 'Add enemy' }))
+
+  await user.click(await within(enemies).findByText('Values and drops'))
+  await user.type(within(enemies).getByLabelText('Life points of Snik'), '7{Enter}')
+  await user.type(within(enemies).getByLabelText('Attack value of Snik'), '4{Enter}')
+  await user.type(within(enemies).getByLabelText('Spell points of Snik'), '0{Enter}')
+  await user.type(within(enemies).getByLabelText('Initiative bonus of Snik'), '-1{Enter}')
+
+  const drops = within(enemies).getByRole('group', { name: 'What Snik drops when killed' })
+  const field = within(drops).getByLabelText('Item to drop')
+  // The items of the catalogue are suggested.
+  expect(field.getAttribute('list')).toBeTruthy()
+  expect(
+    [...document.querySelectorAll(`#${CSS.escape(field.getAttribute('list')!)} option`)].map(
+      (option) => option.getAttribute('value'),
+    ),
+  ).toEqual(['Rusty key'])
+  await user.type(field, 'Rusty key{Enter}')
+  await user.type(field, 'Gold coins')
+  await user.click(within(drops).getByRole('button', { name: 'Add drop' }))
+
+  expect(await within(drops).findByText('Gold coins')).toBeInTheDocument()
+  expect(
+    await within(enemies).findByText('LP 7 · AT 4 · SP 0 · INI -1 · Drops: 2'),
+  ).toBeInTheDocument()
+  expect(await db.enemies.toArray()).toMatchObject([
+    {
+      hp: 7,
+      attack: 4,
+      spellPoints: 0,
+      initiativeBonus: -1,
+      drops: [{ name: 'Rusty key' }, { name: 'Gold coins' }],
+    },
+  ])
+  // A drop that is new stays out of the catalogue, as an item put on a map does.
+  expect(await db.catalogue.where('kind').equals('item').count()).toBe(1)
+
+  await user.click(within(drops).getByRole('button', { name: 'Remove Rusty key' }))
+  await waitFor(async () =>
+    expect((await db.enemies.toArray())[0]!.drops).toMatchObject([{ name: 'Gold coins' }]),
+  )
+})
+
+test('an enemy is marked as slain in its row, and can be brought back', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  await openNewAdventure(user, 'Lost Mine')
+  const db = await database()
+
+  const enemies = screen.getByRole('region', { name: 'Enemies' })
+  await user.type(within(enemies).getByLabelText('New enemy'), 'Snik')
+  await user.type(within(enemies).getByLabelText('Type'), 'Goblin')
+  await user.click(within(enemies).getByRole('button', { name: 'Add enemy' }))
+
+  const slain = await within(enemies).findByRole('checkbox', { name: 'Snik was slain' })
+  expect(slain).not.toBeChecked()
+  await user.click(slain)
+  await waitFor(async () => expect(await db.enemies.toArray()).toMatchObject([{ slain: true }]))
+  await waitFor(() => expect(slain).toBeChecked())
+  await user.click(slain)
+  await waitFor(async () => expect(await db.enemies.toArray()).toMatchObject([{ slain: false }]))
 })

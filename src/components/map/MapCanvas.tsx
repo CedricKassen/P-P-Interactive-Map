@@ -916,7 +916,13 @@ export function MapCanvas({
             key={token.id}
             data-token={token.id}
             type="button"
-            aria-label={token.name}
+            aria-label={
+              token.faded
+                ? t(token.kind === 'item' ? 'map.token.pickedUpName' : 'map.token.slainName', {
+                    name: token.name,
+                  })
+                : token.name
+            }
             aria-description={t('map.tokenHint')}
             aria-pressed={token.id === selectedTokenId}
             onFocus={() => {

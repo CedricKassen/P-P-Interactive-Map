@@ -2,9 +2,11 @@ import { useMemo } from 'react'
 import type { MapToken } from '../components/map/drawMap'
 import { planOf, type Plan } from '../components/map/plan'
 import type { AdventureDocType } from '../db/schemas/adventure'
+import type { EnemyDocType } from '../db/schemas/enemy'
 import type { MapDocType } from '../db/schemas/map'
 import type { NoteDocType } from '../db/schemas/note'
 import type { CharacterKind } from '../db/schemas/placement'
+import type { PlayerDocType } from '../db/schemas/player'
 import { useLiveRow } from './useDatabase'
 
 /** A player or enemy of the adventure, and whether and where it stands on the map. */
@@ -13,6 +15,8 @@ export type MapCharacter = {
   kind: CharacterKind
   name: string
   color: string
+  /** An enemy that was slain. */
+  faded?: boolean
   /** Its token on this map, if it is placed. */
   token?: MapToken
 }
@@ -22,6 +26,7 @@ export type MapItem = {
   id: string
   name: string
   color: string
+  pickedUp?: boolean
   token: MapToken
 }
 
@@ -29,6 +34,9 @@ export type MapData = {
   adventure: AdventureDocType
   map: MapDocType
   characters: MapCharacter[]
+  /** The players and enemies of the adventure as they are stored: what the inspector edits. */
+  players: PlayerDocType[]
+  enemies: EnemyDocType[]
   /** The items lying on this map. */
   items: MapItem[]
   /** The items of the global catalogue, by name: what a copy can be placed of. */
@@ -93,10 +101,10 @@ export function useMapData(
     const { adventure, map, players, enemies, placements, rooms, connections, notes } = result
     const placementOf = new Map(placements.map((placement) => [placement.characterId, placement]))
     const characters = [
-      ...players.map((doc) => ({ kind: 'player' as const, doc })),
-      ...enemies.map((doc) => ({ kind: 'enemy' as const, doc })),
-    ].map(({ kind, doc }): MapCharacter => {
-      const base = { id: doc.id, kind, name: doc.name, color: doc.color }
+      ...players.map((doc) => ({ kind: 'player' as const, doc, faded: false })),
+      ...enemies.map((doc) => ({ kind: 'enemy' as const, doc, faded: !!doc.slain })),
+    ].map(({ kind, doc, faded }): MapCharacter => {
+      const base = { id: doc.id, kind, name: doc.name, color: doc.color, faded }
       const placement = placementOf.get(doc.id)
       if (!placement) return base
       const { id, x, y, floor } = placement
@@ -107,12 +115,16 @@ export function useMapData(
       if (!placement) return []
       const { id, x, y, floor } = placement
       const { name, color } = doc
-      return [{ id: doc.id, name, color, token: { id, kind: 'item', name, color, x, y, floor } }]
+      const pickedUp = !!doc.pickedUp
+      const token = { id, kind: 'item' as const, name, color, x, y, floor, faded: pickedUp }
+      return [{ id: doc.id, name, color, pickedUp, token }]
     })
     return {
       adventure,
       map,
       characters,
+      players,
+      enemies,
       items,
       catalogueItems: result.catalogueItems.map(({ id, name }) => ({ id, name })),
       tokens: [

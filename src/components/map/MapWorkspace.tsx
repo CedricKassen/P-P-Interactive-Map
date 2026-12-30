@@ -42,8 +42,10 @@ import { confine, confineTo } from './confine'
 import { TOOLS, type Tool } from './editTools'
 import { FloorRail, type FloorSummary } from './FloorRail'
 import { Inspector } from './Inspector'
+import { CharacterInspector } from './CharacterInspector'
 import { ItemInspector } from './ItemInspector'
 import { ItemTray } from './ItemTray'
+import type { MapToken } from './drawMap'
 import { MapCanvas, type MapCanvasHandle, type MapMode } from './MapCanvas'
 import { NoteBar } from './NoteBar'
 import { NoteInspector } from './NoteInspector'
@@ -118,6 +120,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const db = useDatabase()
   const toast = useToast()
   const { adventure, map, characters, items: mapItems, catalogueItems, plan, notes } = data
+  const { players, enemies } = data
   const adventureId = adventure.id
   const mapId = map.id
   const editing = mode === 'edit'
@@ -144,6 +147,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const [placingItem, setPlacingItem] = useState<string | null>(null)
   const [notesOpen, setNotesOpen] = useState(true)
   const [actorsOpen, setActorsOpen] = useState(true)
+  const [inspectorOpen, setInspectorOpen] = useState(true)
   const [itemsOpen, setItemsOpen] = useState(true)
   const [showNotes, setShowNotes] = useLocalSetting('show-notes', true)
   const [trayOpen, setTrayOpen] = useState(() => !editing && isWide())
@@ -188,6 +192,10 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     (selectedToken?.kind === 'item' &&
       mapItems.find((item) => item.token.id === selectedToken.id)) ||
     null
+  const selectedCharacterId =
+    selectedToken && characters.find((character) => character.token?.id === selectedToken.id)?.id
+  const selectedPlayer = players.find((player) => player.id === selectedCharacterId)
+  const selectedEnemy = enemies.find((enemy) => enemy.id === selectedCharacterId)
   const placing: Placeable | null =
     characters.find((c) => c.id === placingId && !c.token) ??
     (placingItem ? { kind: 'item', name: placingItem, color: ITEM_COLOR } : null)
@@ -336,6 +344,85 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
       // A colour is picked by trying several: they are undone as one.
       changes.color ? `item-color:${item.id}` : undefined,
     )
+  /** A part of the panel beside the map that folds away under its heading. */
+  const fold = (
+    heading: string,
+    summary: string,
+    open: boolean,
+    setOpen: (open: boolean) => void,
+    content: ReactNode,
+  ) => (
+    <section className="tray-section" aria-label={heading}>
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span>
+          <strong>{heading}</strong>
+          <small>{summary}</small>
+        </span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} />
+      </button>
+      {open && content}
+    </section>
+  )
+  /** The selected token's own part of the panel: what it is and has, to be changed right beside the map. */
+  const tokenFields = selectedMapItem ? (
+    <ItemInspector
+      item={selectedMapItem}
+      onChange={(changes) => changeItem(selectedMapItem, changes)}
+    />
+  ) : selectedPlayer ? (
+    <CharacterInspector kind="player" character={selectedPlayer} />
+  ) : selectedEnemy ? (
+    <CharacterInspector
+      kind="enemy"
+      character={selectedEnemy}
+      catalogueItems={catalogueItems}
+      drops={editing ? 'edit' : !atTable || selectedEnemy.slain ? 'show' : 'hide'}
+    />
+  ) : null
+  const tokenInspector =
+    selectedToken &&
+    tokenFields &&
+    fold(
+      t(`map.tray.${selectedToken.kind}`),
+      selectedToken.name,
+      inspectorOpen,
+      setInspectorOpen,
+      tokenFields,
+    )
+  /** While running a session its place is kept, small, and says what would fill it. */
+  const nothingSelected = (
+    <section className="inspector inspector-empty" aria-label={t('map.inspector.label')}>
+      <p>{t('map.inspector.empty.actor')}</p>
+    </section>
+  )
+  /** What marks the selected token as done with: slain for an enemy, picked up for an item. */
+  const flagOf = (token: MapToken) => {
+    if (token.kind === 'item') {
+      const item = mapItems.find((item) => item.token.id === token.id)
+      return (
+        item && {
+          label: t('items.pickedUp'),
+          set: !!item.pickedUp,
+          onToggle: () => void changeItem(item, { pickedUp: !item.pickedUp }),
+        }
+      )
+    }
+    const enemy =
+      token.kind === 'enemy' && characters.find((character) => character.token?.id === token.id)
+    return enemy
+      ? {
+          label: t('enemies.slain'),
+          set: !!enemy.faded,
+          // Not part of the map's history: an enemy belongs to the adventure, not to this map.
+          onToggle: () => void db.enemies.update(enemy.id, { slain: !enemy.faded }),
+        }
+      : undefined
+  }
   const inCatalogue = (name: string) => catalogueItems.some((entry) => sameName(entry.name, name))
   const addToCatalogue = (name: string) =>
     void addItemToCatalogue(db, name).then(
@@ -438,30 +525,6 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     />
   )
 
-  /** A part of the panel beside the map that folds away under its heading. */
-  const fold = (
-    heading: string,
-    summary: string,
-    open: boolean,
-    setOpen: (open: boolean) => void,
-    content: ReactNode,
-  ) => (
-    <section className="tray-section" aria-label={heading}>
-      <button
-        type="button"
-        className="disclosure"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span>
-          <strong>{heading}</strong>
-          <small>{summary}</small>
-        </span>
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} />
-      </button>
-      {open && content}
-    </section>
-  )
   const actorsSection = fold(
     t('map.tray.heading'),
     t('map.tray.summary', { placed: placedCount, total: characters.length }),
@@ -686,6 +749,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 onShowFloor={showFloor}
                 onRemove={() => removeToken(selectedToken.id)}
                 onDeselect={() => setSelectedTokenId(null)}
+                flag={flagOf(selectedToken) || undefined}
                 catalogue={
                   selectedToken.kind === 'item'
                     ? {
@@ -722,11 +786,8 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 onGrow={(by) => growNoteBy(selectedNote.id, by)}
                 onDelete={() => removeNote(selectedNote.id)}
               />
-            ) : selectedMapItem ? (
-              <ItemInspector
-                item={selectedMapItem}
-                onChange={(changes) => changeItem(selectedMapItem, changes)}
-              />
+            ) : tokenInspector ? (
+              tokenInspector
             ) : (
               <Inspector
                 tool={tool}
@@ -746,12 +807,19 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
             {tool === 'actor' && itemsSection}
             {tool === 'note' && notesSection}
           </aside>
+        ) : atTable ? (
+          // The lists stay hidden from the players; what is selected can still be changed.
+          // With nothing selected the map has the screen to itself.
+          tokenInspector && (
+            <aside className="map-side" aria-label={t('map.inspector.label')}>
+              {tokenInspector}
+            </aside>
+          )
         ) : (
-          trayOpen &&
-          !atTable && (
+          trayOpen && (
             <aside className="map-side" aria-label={t('map.tray.heading')}>
-              <h2>{t('map.tray.heading')}</h2>
-              {tray}
+              {tokenInspector || nothingSelected}
+              {actorsSection}
               {itemsSection}
               {notesSection}
             </aside>

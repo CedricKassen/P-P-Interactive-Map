@@ -14,5 +14,7 @@ export type ItemDocType = {
   name: string
   /** CSS hex colour, e.g. "#f59e0b". */
   color: string
+  /** Whether the players have picked it up. It stays on its map, and is shown faded. */
+  pickedUp?: boolean
   createdAt: string
 }

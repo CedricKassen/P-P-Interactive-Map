@@ -87,6 +87,7 @@ export async function createSampleAdventure(db: AppDatabase, names: SampleNames)
       ...base(),
       name,
       color: colors[index]!,
+      hp: [28, 34, 22][index]!,
     }))
     await db.players.bulkAdd(players)
 
@@ -105,6 +106,9 @@ export async function createSampleAdventure(db: AppDatabase, names: SampleNames)
       color: '#ef4444',
       typeId: type.id,
       groupId: group.id,
+      hp: 7,
+      attack: 4,
+      initiativeBonus: 2,
     }))
     await db.enemies.bulkAdd(enemies)
 

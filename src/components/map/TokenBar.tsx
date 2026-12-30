@@ -15,6 +15,8 @@ type TokenBarProps = {
    * adds it if not, so that copies of it can be placed on other maps.
    */
   catalogue?: { has: boolean; onAdd: () => void }
+  /** For an enemy or an item: what marks it as slain or picked up, and whether it is. */
+  flag?: { label: string; set: boolean; onToggle: () => void }
 }
 
 /**
@@ -29,6 +31,7 @@ export function TokenBar({
   onRemove,
   onDeselect,
   catalogue,
+  flag,
 }: TokenBarProps) {
   const { t } = useTranslation()
 
@@ -43,6 +46,12 @@ export function TokenBar({
         />
         <strong>{token.name}</strong>
       </span>
+      {flag && (
+        <button type="button" aria-pressed={flag.set} onClick={flag.onToggle}>
+          {flag.set && <Icon name="check" size={16} />}
+          {flag.label}
+        </button>
+      )}
       {token.floor !== floor && (
         <button type="button" onClick={() => onShowFloor(token.floor)}>
           {t('map.token.showFloor', { number: token.floor })}

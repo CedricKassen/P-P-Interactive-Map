@@ -354,6 +354,126 @@ a.card-name:hover {
   overflow-wrap: anywhere;
 }
 
+/* Slain or picked up. */
+.row[data-done] .row-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.done-toggle {
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: var(--target);
+  padding-inline: 0.375rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+  cursor: pointer;
+}
+
+.done-toggle input {
+  width: 1.25rem;
+  min-height: 0;
+  height: 1.25rem;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.token-bar button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+/* What a player or an enemy has besides its name: under it, across the row. */
+.row {
+  flex-wrap: wrap;
+}
+
+.row-extra,
+.row-details {
+  flex-basis: 100%;
+  box-sizing: border-box;
+  padding: 0 0.375rem 0.5rem 3.125rem;
+}
+
+/* A handful of small labelled fields, side by side while there is room. */
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+/* An enemy has a handle before its colour. */
+.enemy-groups .row-details {
+  padding-left: 5.375rem;
+}
+
+.row-details .fields {
+  padding-block: 0.5rem;
+}
+
+.row-details > summary {
+  padding-block: 0.375rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+  cursor: pointer;
+}
+
+.commit-field {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.commit-field[data-type='number'] {
+  flex: 0 1 7rem;
+}
+
+.commit-field input {
+  width: 100%;
+  font-size: 1rem;
+}
+
+.drops h5 {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.87rem;
+  font-weight: 400;
+}
+
+.drops ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-block: 0.375rem;
+}
+
+.drops li {
+  gap: 0;
+  margin: 0;
+  padding-left: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+/* Only to be read: no button to remove it. */
+.drops li[data-plain] {
+  padding: 0.25rem 0.75rem;
+}
+
+.drops form input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+/* The life points of a new character need little room. */
+.page section > form label.narrow {
+  flex: 0 1 6rem;
+}
+
 /* The colour is its own picker: round, like the token it colours. */
 input[type='color'].row-color {
   flex: none;
@@ -1133,6 +1253,11 @@ body:has(.map-screen) .toaster {
 
 .map-side > h2 + * {
   border-top: 0;
+}
+
+.inspector .done-toggle {
+  align-self: start;
+  padding-inline: 0;
 }
 
 .map-side h2,

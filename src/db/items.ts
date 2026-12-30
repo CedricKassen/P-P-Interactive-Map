@@ -43,8 +43,8 @@ export async function addItemToMap(
   })
 }
 
-/** Changes what an item on a map is called, or its colour. */
-export type ItemChanges = Partial<Pick<ItemDocType, 'name' | 'color'>>
+/** Changes what an item on a map is called, its colour, or whether it was picked up. */
+export type ItemChanges = Partial<Pick<ItemDocType, 'name' | 'color' | 'pickedUp'>>
 
 export async function updateItem(db: AppDatabase, id: string, changes: ItemChanges): Promise<void> {
   await db.items.update(id, changes)

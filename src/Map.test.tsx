@@ -781,6 +781,22 @@ test('items are placed by name or as a copy from the catalogue, anywhere, and hi
   expect(within(canvas).queryByRole('button', { name: 'Chest' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Game master view' }))
 
+  // Picked up, an item stays on the map and says so; that is undone like any change to the map.
+  await user.click(screen.getByRole('button', { name: 'Show Chest on the map' }))
+  const pickedUp = within(screen.getByRole('toolbar', { name: 'Chest' })).getByRole('button', {
+    name: 'Picked up',
+  })
+  expect(pickedUp).toHaveAttribute('aria-pressed', 'false')
+  await user.click(pickedUp)
+  expect(
+    await within(canvas).findByRole('button', { name: 'Chest, picked up' }),
+  ).toBeInTheDocument()
+  expect((await db.items.toArray()).filter((item) => item.pickedUp)).toMatchObject([
+    { name: 'Chest' },
+  ])
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  expect(await within(canvas).findByRole('button', { name: 'Chest' })).toBeInTheDocument()
+
   // Taken off the map, an item is gone, until that is undone. The catalogue keeps its entry.
   await user.click(screen.getByRole('button', { name: 'Show Chest on the map' }))
   await user.click(
@@ -846,4 +862,93 @@ test('a tap on something the current tool has no use for selects it with the sel
   await screen.findByRole('heading', { name: 'Room 1' })
   pressed('Select')
   expect(await storedRooms()).toHaveLength(1)
+})
+
+test('during a session the panel beside the map edits the selected player or enemy', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMap(user)
+  const db = await database()
+  const { adventureId, id: mapId } = (await db.maps.toArray())[0]!
+  const createdAt = new Date().toISOString()
+  await db.enemies.add({
+    id: 'e1',
+    adventureId,
+    name: 'Goblin',
+    color: '#ef4444',
+    typeId: 't1',
+    createdAt,
+  })
+  await db.placements.add({
+    id: `${mapId}:e1`,
+    adventureId,
+    mapId,
+    kind: 'enemy',
+    characterId: 'e1',
+    x: 100,
+    y: 100,
+    floor: 0,
+    createdAt,
+  })
+  dragFromList('Aria', { clientX: 300, clientY: 300 })
+  await within(canvas).findByRole('button', { name: 'Aria' })
+  const panel = screen.getByRole('complementary', { name: 'Players and enemies' })
+
+  // Nothing is selected: the panel says what would be shown there.
+  expect(
+    within(panel).getByText('Select a player, an enemy or an item to edit it.'),
+  ).toBeInTheDocument()
+  expect(within(panel).queryByRole('region', { name: 'Player' })).not.toBeInTheDocument()
+  dragOnCanvas(canvas, [300, 300], [301, 301])
+  expect(await within(panel).findByRole('region', { name: 'Player' })).toBeInTheDocument()
+  // Like every part of the panel it folds away under its heading, as does the list.
+  const fold = within(panel).getByRole('button', { name: /^Player\s*Aria/ })
+  await user.click(fold)
+  expect(within(panel).queryByLabelText('Life points of Aria')).not.toBeInTheDocument()
+  await user.click(fold)
+  const list = within(panel).getByRole('button', { name: /^Players and enemies/ })
+  await user.click(list)
+  expect(screen.queryByRole('button', { name: 'Show Aria on the map' })).not.toBeInTheDocument()
+  await user.click(list)
+  await user.type(within(panel).getByLabelText('Life points of Aria'), '12{Enter}')
+  await user.type(within(panel).getByLabelText('Player of Aria'), 'Tom{Enter}')
+  await waitFor(async () =>
+    expect(await db.players.toArray()).toMatchObject([{ hp: 12, playerName: 'Tom' }]),
+  )
+
+  await user.click(screen.getByRole('button', { name: 'Show Goblin on the map' }))
+  expect(await within(panel).findByRole('region', { name: 'Enemy' })).toBeInTheDocument()
+  await user.type(within(panel).getByLabelText('Life points of Goblin'), '3{Enter}')
+  // What it drops is set up beforehand: here it is read, not changed.
+  await db.enemies.update('e1', { drops: [{ id: 'd1', name: 'Gold coins' }] })
+  const drops = within(panel).getByRole('group', { name: 'What Goblin drops when killed' })
+  expect(await within(drops).findByText('Gold coins')).toBeInTheDocument()
+  expect(within(panel).queryByLabelText('Item to drop')).not.toBeInTheDocument()
+  expect(within(drops).queryByRole('button')).not.toBeInTheDocument()
+  await user.click(within(panel).getByRole('checkbox', { name: 'Goblin was slain' }))
+  await waitFor(async () =>
+    expect(await db.enemies.toArray()).toMatchObject([
+      { hp: 3, slain: true, drops: [{ name: 'Gold coins' }] },
+    ]),
+  )
+  expect(await within(canvas).findByRole('button', { name: 'Goblin, slain' })).toBeInTheDocument()
+
+  // In the table view the lists are gone, but what is selected can still be changed.
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('menuitemcheckbox', { name: /^Table view/ }))
+  const selection = screen.getByRole('complementary', { name: 'Selection' })
+  expect(screen.queryByRole('button', { name: 'Show Goblin on the map' })).not.toBeInTheDocument()
+  const hp = within(selection).getByLabelText('Life points of Goblin')
+  await user.clear(hp)
+  await user.type(hp, '9{Enter}')
+  await waitFor(async () => expect(await db.enemies.toArray()).toMatchObject([{ hp: 9 }]))
+  // The players learn what it drops once it is slain, and not before.
+  expect(within(selection).getByText('Gold coins')).toBeInTheDocument()
+  await user.click(within(selection).getByRole('checkbox', { name: 'Goblin was slain' }))
+  await waitFor(() => expect(within(selection).queryByText('Gold coins')).not.toBeInTheDocument())
+  await user.click(
+    within(screen.getByRole('toolbar', { name: 'Goblin' })).getByRole('button', {
+      name: 'Deselect',
+    }),
+  )
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
 })

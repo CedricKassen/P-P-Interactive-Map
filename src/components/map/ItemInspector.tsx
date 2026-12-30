@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ItemChanges } from '../../db/items'
 import type { MapItem } from '../../hooks/useMapData'
+import { DoneToggle } from '../adventure/DoneToggle'
 
 type ItemInspectorProps = {
   item: MapItem
@@ -9,16 +10,15 @@ type ItemInspectorProps = {
 }
 
 /**
- * The selected item: what it is called and its colour. Takes the place of the
- * floor plan's inspector. What else can be done with it (another floor, off
+ * The selected item: what it is called and its colour, under a heading of the
+ * panel that folds it away. In the editor it takes the place of the floor plan's inspector. What else can be done with it (another floor, off
  * the map, into the catalogue) is in the bar over the map, as for every token.
  */
 export function ItemInspector({ item, onChange }: ItemInspectorProps) {
   const { t } = useTranslation()
 
   return (
-    <section className="inspector" aria-labelledby="inspector-heading">
-      <h2 id="inspector-heading">{t('map.item.heading')}</h2>
+    <div className="inspector">
       {/* Keyed by what is stored: the field starts over when another item is selected or an undo renames this one. */}
       <ItemName
         key={`${item.id}:${item.name}`}
@@ -33,7 +33,13 @@ export function ItemInspector({ item, onChange }: ItemInspectorProps) {
           onChange={(event) => onChange({ color: event.target.value })}
         />
       </label>
-    </section>
+      <DoneToggle
+        label={t('items.pickedUp')}
+        fullLabel={t('items.pickedUpNamed', { name: item.name })}
+        checked={!!item.pickedUp}
+        onChange={(pickedUp) => onChange({ pickedUp })}
+      />
+    </div>
   )
 }
 

@@ -11,6 +11,8 @@ export type MapToken = Point & {
   color: string
   /** The floor of the map the token stands on. */
   floor: number
+  /** A slain enemy or an item that was picked up: still there, but done with. */
+  faded?: boolean
 }
 
 export type Scene = PlanScene & {
@@ -36,6 +38,8 @@ export const TOKEN_RADIUS = 18
 /** Distance from a token's centre down to the top of its name. */
 export const LABEL_OFFSET = TOKEN_RADIUS * Math.SQRT2 + 4
 const SELECTION_RADIUS = TOKEN_RADIUS * Math.SQRT2 + 3
+/** How much of its colour a faded token keeps. */
+const FADED = 0.3
 const LABEL_FONT = '14px system-ui, sans-serif'
 
 /**
@@ -97,9 +101,23 @@ function drawToken(ctx: CanvasRenderingContext2D, scene: Scene, token: MapToken)
     ctx.closePath()
   }
   ctx.fillStyle = token.color
+  if (token.faded) ctx.globalAlpha = FADED
   ctx.fill()
+  ctx.globalAlpha = 1
   ctx.lineWidth = focused ? 4 : 2
   ctx.strokeStyle = focused ? scene.colors.focus : scene.colors.foreground
+  if (token.faded && !focused) {
+    // Not by its paleness alone: a faded token is also crossed out, with a dashed outline.
+    ctx.setLineDash([3, 3])
+    ctx.stroke()
+    ctx.setLineDash([])
+    const reach = TOKEN_RADIUS * 0.5
+    ctx.beginPath()
+    ctx.moveTo(x - reach, y - reach)
+    ctx.lineTo(x + reach, y + reach)
+    ctx.moveTo(x + reach, y - reach)
+    ctx.lineTo(x - reach, y + reach)
+  }
   ctx.stroke()
 
   if (token.id === scene.selectedTokenId) {
@@ -121,7 +139,9 @@ function drawToken(ctx: CanvasRenderingContext2D, scene: Scene, token: MapToken)
   ctx.strokeStyle = scene.colors.background
   ctx.strokeText(token.name, x, y + LABEL_OFFSET)
   ctx.fillStyle = scene.colors.foreground
+  if (token.faded) ctx.globalAlpha = 0.6
   ctx.fillText(token.name, x, y + LABEL_OFFSET)
+  ctx.globalAlpha = 1
 }
 
 /** The topmost token under a screen position, if any. */

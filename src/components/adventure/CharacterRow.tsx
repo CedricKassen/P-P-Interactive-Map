@@ -8,6 +8,8 @@ import { PlacedOnMaps } from './PlacedOnMaps'
 type CharacterRowProps = {
   adventureId: string
   character: { id: string; name: string; color: string }
+  /** Slain or picked up: the name is struck through. */
+  done?: boolean
   /** The maps it stands on. */
   maps: MapRef[] | undefined
   onRename: (name: string) => unknown
@@ -19,6 +21,8 @@ type CharacterRowProps = {
   detail?: ReactNode
   /** Goes before the delete button: more that can be done with it. */
   actions?: ReactNode
+  /** Goes under all of that, across the row: what else it has. */
+  children?: ReactNode
 }
 
 /**
@@ -28,6 +32,7 @@ type CharacterRowProps = {
 export function CharacterRow({
   adventureId,
   character,
+  done,
   maps,
   onRename,
   onRecolor,
@@ -35,12 +40,13 @@ export function CharacterRow({
   before,
   detail,
   actions,
+  children,
 }: CharacterRowProps) {
   const { t } = useTranslation()
   const { name, color } = character
 
   return (
-    <li className="row">
+    <li className="row" data-done={done || undefined}>
       {before}
       <input
         type="color"
@@ -52,7 +58,7 @@ export function CharacterRow({
       />
       <span className="row-name">
         <EditableName name={name} onRename={onRename}>
-          <span>{name}</span>
+          <span className="row-title">{name}</span>
         </EditableName>
         {detail}
         <PlacedOnMaps adventureId={adventureId} maps={maps} />
@@ -67,6 +73,7 @@ export function CharacterRow({
       >
         <Icon name="remove" />
       </button>
+      {children}
     </li>
   )
 }

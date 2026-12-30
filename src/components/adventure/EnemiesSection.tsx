@@ -19,6 +19,8 @@ import { Icon } from '../ui/Icon'
 import { Menu } from '../ui/Menu'
 import { AddEnemyForm } from './AddEnemyForm'
 import { CharacterRow } from './CharacterRow'
+import { DoneToggle } from './DoneToggle'
+import { EnemyDetails } from './EnemyDetails'
 
 /** Where an enemy can be moved: a group by its id, a group yet to be made, or out of all groups. */
 const NEW_GROUP = 'new'
@@ -51,6 +53,10 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
     [adventureId],
   )
   const types = useLiveRows((db) => db.catalogue.where('kind').equals('enemy').sortBy('name'), [])
+  const catalogueItems = useLiveRows(
+    (db) => db.catalogue.where('kind').equals('item').sortBy('name'),
+    [],
+  )
   const typeNames = new Map(types.map((type) => [type.id, type.name]))
   const mapsByCharacter = useMapsByCharacter(adventureId)
 
@@ -97,6 +103,7 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
           key={enemy.id}
           adventureId={adventureId}
           character={enemy}
+          done={enemy.slain}
           maps={mapsByCharacter.get(enemy.id)}
           onRename={(name) => db.enemies.update(enemy.id, { name })}
           onRecolor={(color) => db.enemies.update(enemy.id, { color })}
@@ -114,35 +121,45 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
           }
           detail={<span className="enemy-type">{typeNames.get(enemy.typeId)}</span>}
           actions={
-            <Menu
-              label={t('enemies.moveLabel', { name: enemy.name })}
-              button={<Icon name="group" />}
-            >
-              {named.map((group) => (
+            <>
+              <DoneToggle
+                label={t('enemies.slain')}
+                fullLabel={t('enemies.slainNamed', { name: enemy.name })}
+                checked={!!enemy.slain}
+                onChange={(slain) => db.enemies.update(enemy.id, { slain })}
+              />
+              <Menu
+                label={t('enemies.moveLabel', { name: enemy.name })}
+                button={<Icon name="group" />}
+              >
+                {named.map((group) => (
+                  <button
+                    key={group.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={groupOf(enemy) === group.id}
+                    onClick={() => void move(enemy, group.id)}
+                  >
+                    {group.label}
+                  </button>
+                ))}
+                <button type="button" role="menuitem" onClick={() => void move(enemy, NEW_GROUP)}>
+                  {t('enemies.newGroup')}
+                </button>
                 <button
-                  key={group.id}
                   type="button"
                   role="menuitemradio"
-                  aria-checked={groupOf(enemy) === group.id}
-                  onClick={() => void move(enemy, group.id)}
+                  aria-checked={groupOf(enemy) === NO_GROUP}
+                  onClick={() => void move(enemy, NO_GROUP)}
                 >
-                  {group.label}
+                  {t('enemies.noGroup')}
                 </button>
-              ))}
-              <button type="button" role="menuitem" onClick={() => void move(enemy, NEW_GROUP)}>
-                {t('enemies.newGroup')}
-              </button>
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={groupOf(enemy) === NO_GROUP}
-                onClick={() => void move(enemy, NO_GROUP)}
-              >
-                {t('enemies.noGroup')}
-              </button>
-            </Menu>
+              </Menu>
+            </>
           }
-        />
+        >
+          <EnemyDetails enemy={enemy} catalogueItems={catalogueItems} />
+        </CharacterRow>
       ))}
     </ul>
   )

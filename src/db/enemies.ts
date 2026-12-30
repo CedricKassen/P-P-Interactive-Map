@@ -94,6 +94,28 @@ export async function addEnemy(
   })
 }
 
+/** Adds an item, by name, to what an enemy drops when it is killed. Blank names are ignored. */
+export async function addEnemyDrop(db: AppDatabase, enemyId: string, name: string) {
+  const trimmed = name.trim()
+  if (!trimmed) return
+  await db.transaction('rw', db.enemies, async () => {
+    const enemy = await db.enemies.get(enemyId)
+    if (!enemy) return
+    const drops = [...(enemy.drops ?? []), { id: crypto.randomUUID(), name: trimmed }]
+    await db.enemies.update(enemyId, { drops })
+  })
+}
+
+export async function removeEnemyDrop(db: AppDatabase, enemyId: string, dropId: string) {
+  await db.transaction('rw', db.enemies, async () => {
+    const enemy = await db.enemies.get(enemyId)
+    if (!enemy?.drops) return
+    const drops = enemy.drops.filter((drop) => drop.id !== dropId)
+    // Setting a property to undefined deletes it.
+    await db.enemies.update(enemyId, { drops: drops.length ? drops : undefined })
+  })
+}
+
 /** Names a group, or with a blank name lets it go by its number again. */
 export async function renameEnemyGroup(db: AppDatabase, groupId: string, name: string) {
   // Setting a property to undefined deletes it.

@@ -4,6 +4,7 @@ import { useDatabase, useLiveRows } from '../../hooks/useDatabase'
 import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
 import { useMapsByCharacter } from '../../hooks/useMapsByCharacter'
 import { CharacterRow } from './CharacterRow'
+import { DoneToggle } from './DoneToggle'
 
 /**
  * The items of an adventure, each with the map it lies on. Unlike players and
@@ -32,6 +33,15 @@ export function ItemsSection({ adventureId }: { adventureId: string }) {
               key={item.id}
               adventureId={adventureId}
               character={item}
+              done={item.pickedUp}
+              actions={
+                <DoneToggle
+                  label={t('items.pickedUp')}
+                  fullLabel={t('items.pickedUpNamed', { name: item.name })}
+                  checked={!!item.pickedUp}
+                  onChange={(pickedUp) => db.items.update(item.id, { pickedUp })}
+                />
+              }
               maps={mapsByCharacter.get(item.id)}
               onRename={(name) => db.items.update(item.id, { name })}
               onRecolor={(color) => db.items.update(item.id, { color })}

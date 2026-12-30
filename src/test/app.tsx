@@ -53,7 +53,7 @@ export async function openNewAdventure(user: User, name: string) {
 /** From the list of adventures to a new map, run as at the table, with the player Aria to place. */
 export async function openNewMap(user: User) {
   await openNewAdventure(user, 'Lost Mine')
-  await user.type(screen.getByLabelText('New player'), 'Aria')
+  await user.type(screen.getByLabelText('New character'), 'Aria')
   await user.click(screen.getByRole('button', { name: 'Add player' }))
   await screen.findByText('Aria')
   await user.type(screen.getByLabelText('New map'), 'Phandalin')
