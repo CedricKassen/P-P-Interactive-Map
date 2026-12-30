@@ -27,6 +27,7 @@ const PATHS = {
   stairsDown: 'M3 4h4v4h4v4h4v4M15 16l-3-1M15 16l1-3',
   note: 'M4 4h12v8l-4 4H4zM16 12h-4v4M7 8h6M7 11h3',
   actor: 'M7 9a3 3 0 100-6 3 3 0 000 6zM2 17a5 5 0 0110 0M14 4l3.5 3.5L14 11l-3.5-3.5z',
+  devices: 'M2 5h11v7H2zM5 15h5M15 8h3v8h-3z',
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -958,6 +958,101 @@ dialog.confirm h2 {
   border-color: var(--danger-text);
 }
 
+/* The dialog about a session shared with other devices. */
+dialog.session {
+  width: min(34rem, calc(100vw - 2rem));
+}
+
+.session-choice {
+  margin-top: 1rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.session-choice h3 {
+  margin-bottom: 0.25rem;
+  font-size: 1rem;
+}
+
+.session-choice p {
+  margin-top: 0;
+  color: var(--soft);
+}
+
+.session-code-input {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.session-invitation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.session-invitation > div {
+  flex: 1 1 12rem;
+}
+
+.session-invitation p {
+  margin-block: 0 0.5rem;
+  color: var(--soft);
+}
+
+.qr {
+  flex: none;
+  width: 11rem;
+  height: 11rem;
+  border-radius: 0.5rem;
+}
+
+.session-invitation .session-code-label {
+  margin-bottom: 0;
+  font-size: 0.87rem;
+}
+
+.session-invitation .session-code {
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  user-select: all;
+}
+
+.session-status small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--soft);
+}
+
+.session-error {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--danger-text);
+  border-radius: 0.5rem;
+  color: var(--danger-text);
+}
+
+/* On every bar: lit while a session runs, and warning while its connection is in trouble. */
+.session-button[data-session='on'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.session-button[data-session='trouble'] {
+  border-color: var(--danger-text);
+  color: var(--danger-text);
+}
+
+.session-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
 @media (max-width: 40rem) {
   .page {
     padding-inline: 1rem;

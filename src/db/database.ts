@@ -1,4 +1,5 @@
 import { Dexie, type EntityTable } from 'dexie'
+import { installChangeFeed } from '../sync/feed'
 import type { AdventureDocType } from './schemas/adventure'
 import type { CatalogueEntryDocType } from './schemas/catalogueEntry'
 import type { ConnectionDocType } from './schemas/connection'
@@ -116,6 +117,8 @@ export async function createDatabase({
       })
   })
   db.version(5).stores(STORES_V5)
+  // Reports what is written, for a session shared with other devices (see `src/sync/`).
+  installChangeFeed(db)
   await db.open()
   return db
 }

@@ -4,6 +4,7 @@ import { EnemiesSection } from '../components/adventure/EnemiesSection'
 import { ItemsSection } from '../components/adventure/ItemsSection'
 import { MapsSection } from '../components/adventure/MapsSection'
 import { PlayersSection } from '../components/adventure/PlayersSection'
+import { SessionButton } from '../components/session/SessionButton'
 import { EditableName } from '../components/ui/EditableName'
 import { Icon } from '../components/ui/Icon'
 import { renameAdventure } from '../db/adventures'
@@ -64,6 +65,7 @@ export function AdventurePage() {
           <h1 id="adventure-heading">{adventure.name}</h1>
         </EditableName>
         <span className="spacer" />
+        <SessionButton />
         {view !== 'maps' && (
           <Link className="button" to={paths.catalogue()}>
             {t('catalogue.heading')}

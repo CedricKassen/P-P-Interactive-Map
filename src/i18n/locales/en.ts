@@ -352,6 +352,64 @@ export const en = {
     heading: 'Page not found',
     back: 'Back to all adventures',
   },
+  session: {
+    button: {
+      idle: 'Share',
+      hosting: 'Shared · {{count}}',
+      joined: 'Joined',
+    },
+    close: 'Close',
+    joining: 'Joining session {{code}}…',
+    idle: {
+      title: 'Play on several devices',
+      intro:
+        'One device shares its adventures, the others join. Everyone sees each change as it happens and can make changes too. Connecting needs the internet for a moment; after that the devices talk to each other directly.',
+      hostHeading: 'Share from this device',
+      hostHint: 'For the game master: the others get to see and change what is on this device.',
+      host: 'Start sharing',
+      joinHeading: 'Join another device',
+      joinHint:
+        'Shows the adventures of the device that shares. Your own stay untouched and are back when you leave.',
+      code: 'Code',
+      join: 'Join',
+    },
+    host: {
+      title: 'This device is sharing',
+      intro:
+        'On the other device, scan the picture, or open this app, choose “Share” and enter the code.',
+      code: 'Code',
+      qr: 'QR code of the link to this session',
+      linkHint: 'The link opens the screen you are on right now.',
+      copy: 'Copy link',
+      copied: 'Link copied',
+      starting: 'Getting ready…',
+      guests: 'Devices connected: {{count}}',
+      offline:
+        'No connection to the internet: devices that are connected stay so, but new ones cannot join right now.',
+      stop: 'Stop sharing',
+    },
+    guest: {
+      title: 'Joined session {{code}}',
+      connecting: 'Connecting…',
+      connected: 'Connected. You see what the sharing device has.',
+      reconnecting: 'The connection is lost. Trying again…',
+      hint: 'Which view a map is shown in, such as the table view, is up to each device.',
+      leave: 'Leave session',
+    },
+    error: {
+      notFound: 'There is no session with this code. Is the other device still sharing?',
+      version:
+        'The two devices run different versions of the app. Reload it on both, then try again.',
+      unsupported: 'This browser cannot connect to other devices.',
+      failed: 'The connection could not be made. Is this device online?',
+    },
+    toast: {
+      connected: 'Connected: you see the shared session.',
+      lost: 'Connection to the session lost. Trying again… What you change now is not kept.',
+      guestJoined: 'A device joined. Connected: {{count}}',
+      guestLeft: 'A device left. Connected: {{count}}',
+    },
+  },
   pwa: {
     updateAvailable: 'A new version is available.',
     reload: 'Reload',

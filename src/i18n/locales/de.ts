@@ -354,6 +354,64 @@ export const de: Translation = {
     heading: 'Seite nicht gefunden',
     back: 'Zurück zu allen Abenteuern',
   },
+  session: {
+    button: {
+      idle: 'Teilen',
+      hosting: 'Geteilt · {{count}}',
+      joined: 'Verbunden',
+    },
+    close: 'Schließen',
+    joining: 'Sitzung {{code}} wird beigetreten…',
+    idle: {
+      title: 'Auf mehreren Geräten spielen',
+      intro:
+        'Ein Gerät teilt seine Abenteuer, die anderen treten bei. Alle sehen jede Änderung sofort und können selbst ändern. Für den Verbindungsaufbau wird kurz das Internet gebraucht; danach sprechen die Geräte direkt miteinander.',
+      hostHeading: 'Von diesem Gerät teilen',
+      hostHint: 'Für die Spielleitung: Die anderen sehen und ändern, was auf diesem Gerät liegt.',
+      host: 'Teilen starten',
+      joinHeading: 'Einem anderen Gerät beitreten',
+      joinHint:
+        'Zeigt die Abenteuer des teilenden Geräts. Deine eigenen bleiben unberührt und sind nach dem Verlassen wieder da.',
+      code: 'Code',
+      join: 'Beitreten',
+    },
+    host: {
+      title: 'Dieses Gerät teilt',
+      intro:
+        'Auf dem anderen Gerät das Bild scannen, oder diese App öffnen, „Teilen“ wählen und den Code eingeben.',
+      code: 'Code',
+      qr: 'QR-Code des Links zu dieser Sitzung',
+      linkHint: 'Der Link öffnet die Ansicht, in der du gerade bist.',
+      copy: 'Link kopieren',
+      copied: 'Link kopiert',
+      starting: 'Wird vorbereitet…',
+      guests: 'Verbundene Geräte: {{count}}',
+      offline:
+        'Keine Verbindung zum Internet: Verbundene Geräte bleiben verbunden, neue können gerade nicht beitreten.',
+      stop: 'Teilen beenden',
+    },
+    guest: {
+      title: 'Sitzung {{code}} beigetreten',
+      connecting: 'Verbindung wird aufgebaut…',
+      connected: 'Verbunden. Du siehst, was das teilende Gerät hat.',
+      reconnecting: 'Die Verbindung ist unterbrochen. Neuer Versuch…',
+      hint: 'In welcher Ansicht eine Karte gezeigt wird, etwa der Tischansicht, entscheidet jedes Gerät selbst.',
+      leave: 'Sitzung verlassen',
+    },
+    error: {
+      notFound: 'Es gibt keine Sitzung mit diesem Code. Teilt das andere Gerät noch?',
+      version:
+        'Auf den beiden Geräten laufen verschiedene Versionen der App. Auf beiden neu laden und noch einmal versuchen.',
+      unsupported: 'Dieser Browser kann sich nicht mit anderen Geräten verbinden.',
+      failed: 'Die Verbindung kam nicht zustande. Ist dieses Gerät online?',
+    },
+    toast: {
+      connected: 'Verbunden: Du siehst die geteilte Sitzung.',
+      lost: 'Verbindung zur Sitzung unterbrochen. Neuer Versuch… Was du jetzt änderst, bleibt nicht erhalten.',
+      guestJoined: 'Ein Gerät ist beigetreten. Verbunden: {{count}}',
+      guestLeft: 'Ein Gerät hat die Sitzung verlassen. Verbunden: {{count}}',
+    },
+  },
   pwa: {
     updateAvailable: 'Eine neue Version ist verfügbar.',
     reload: 'Neu laden',

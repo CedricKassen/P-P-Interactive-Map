@@ -1,3 +1,4 @@
+import { useSetAtom } from 'jotai'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -36,6 +37,7 @@ import { NotFoundPage } from '../../pages/NotFoundPage'
 import { lastMapKey } from '../../lastMap'
 import { paths } from '../../paths'
 import { useToast } from '../../state/toasts'
+import { sessionDialogAtom, useSessionLabel } from '../session/SessionButton'
 import { Icon } from '../ui/Icon'
 import { Menu } from '../ui/Menu'
 import { confine, confineTo } from './confine'
@@ -154,6 +156,8 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const [tableView, setTableView] = useLocalSetting('table-view', false)
   const [keepAwake, setKeepAwake] = useLocalSetting('keep-awake', true)
   const atTable = !editing && tableView
+  const openSession = useSetAtom(sessionDialogAtom)
+  const sessionLabel = useSessionLabel()
   useWakeLock(!editing && keepAwake)
   // At the table, whoever and whatever the players may not see is not on the map at all:
   // not painted, not to be grabbed, and not counted on its floor.
@@ -655,6 +659,9 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 onClick={() => setShowNotes(!showNotes)}
               >
                 {t('map.bar.showNotes')}
+              </button>
+              <button type="button" role="menuitem" onClick={() => openSession(true)}>
+                {sessionLabel}
               </button>
               {wakeLockSupported && (
                 <button

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet } from 'react-router'
+import { SessionButton } from '../components/session/SessionButton'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { paths } from '../paths'
 
@@ -24,6 +25,7 @@ export function PageLayout() {
           <NavLink to={paths.catalogue()}>{t('catalogue.heading')}</NavLink>
         </nav>
         <span className="spacer" />
+        <SessionButton />
         <LanguageSwitcher />
       </header>
       <main className="page">
