@@ -371,6 +371,18 @@ a.card-name:hover {
   overflow-wrap: anywhere;
 }
 
+/*
+ * A long name breaks within itself, and leaves the pencil room on its line.
+ * The name keeps a width worth reading: short of it, what follows goes below.
+ */
+.row-name {
+  flex-basis: 8rem;
+}
+
+.row-title {
+  max-width: calc(100% - var(--target) - 0.5rem);
+}
+
 /* Slain or picked up. */
 .row[data-done] .row-title {
   color: var(--muted);
@@ -790,7 +802,7 @@ input[type='color'].row-color::-moz-color-swatch {
   .board {
     grid-template-columns:
       minmax(0, 1.2fr) minmax(23rem, 0.7fr) minmax(25rem, 0.8fr)
-      minmax(18rem, 0.45fr);
+      minmax(24rem, 0.55fr);
   }
 
   /* Its lanes stand in the grid themselves. */
