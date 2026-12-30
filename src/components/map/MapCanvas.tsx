@@ -44,6 +44,8 @@ import {
   fitView,
   panBy,
   screenToMap,
+  showBounds,
+  visibleBounds,
   zoomAt,
   type Bounds,
   type Insets,
@@ -71,6 +73,10 @@ export type MapCanvasHandle = {
   fit(): void
   /** Brings a map position to the middle without changing the zoom. */
   centerOn(point: Point): void
+  /** The part of the map that is shown, in map coordinates. */
+  visible(): Bounds
+  /** Shows this part of the map, as large as it goes. */
+  show(bounds: Bounds): void
   /** Abandons what is being drawn or dragged. @returns whether there was anything. */
   cancelGesture(): boolean
 }
@@ -263,6 +269,8 @@ export function MapCanvas({
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const pointers = useRef(new Map<number, Point>())
   const gesture = useRef<Gesture | null>(null)
+  /** `show` was called: the view is not this device's own choice any more. */
+  const directed = useRef(false)
 
   const editing = mode === 'edit'
   // The ref is what the pointer handlers continue from; the state is what gets painted.
@@ -443,6 +451,13 @@ export function MapCanvas({
       const bounds = canvasSize()
       setView((current) => centerOn(current, point, bounds))
     },
+    visible: () => visibleBounds(view, canvasSize()),
+    show(bounds) {
+      const size = canvasSize()
+      if (size.width === 0 || size.height === 0) return
+      directed.current = true
+      setChosenView(showBounds(bounds, size))
+    },
     cancelGesture() {
       if (!editGestureRef.current) return false
       setEditGesture(null)
@@ -464,7 +479,8 @@ export function MapCanvas({
         if (measured || width === 0 || height === 0) return
         measured = true
         const chosenOn = initialView?.size
-        if (chosenOn && !similarSize(chosenOn, { width, height })) setChosenView(null)
+        if (chosenOn && !directed.current && !similarSize(chosenOn, { width, height }))
+          setChosenView(null)
       })
     })
     observer.observe(canvas)

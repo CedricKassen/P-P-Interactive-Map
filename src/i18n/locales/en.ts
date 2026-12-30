@@ -363,23 +363,25 @@ export const en = {
     idle: {
       title: 'Play on several devices',
       intro:
-        'One device shares its adventures, the others join. Everyone sees each change as it happens and can make changes too. Connecting needs the internet for a moment; after that the devices talk to each other directly.',
+        'One device shares an adventure, the others join. Everyone sees each change as it happens and can make changes too. Connecting needs the internet for a moment; after that the devices talk to each other directly.',
       hostHeading: 'Share from this device',
-      hostHint: 'For the game master: the others get to see and change what is on this device.',
-      host: 'Start sharing',
+      hostHint:
+        'For the game master: the others get to see and change this adventure and the catalogue, nothing else on this device.',
+      host: 'Share “{{name}}”',
+      openFirst: 'Open the adventure you want to share, then come back here.',
       joinHeading: 'Join another device',
       joinHint:
-        'Shows the adventures of the device that shares. Your own stay untouched and are back when you leave.',
+        'Shows the adventure the other device shares. Your own stay untouched and are back when you leave.',
       code: 'Code',
       join: 'Join',
     },
     host: {
-      title: 'This device is sharing',
+      title: 'Sharing “{{name}}”',
       intro:
         'On the other device, scan the picture, or open this app, choose “Share” and enter the code.',
       code: 'Code',
       qr: 'QR code of the link to this session',
-      linkHint: 'The link opens the screen you are on right now.',
+      linkHint: 'The link opens this adventure, on the map you are on right now.',
       copy: 'Copy link',
       copied: 'Link copied',
       starting: 'Getting ready…',
@@ -391,12 +393,18 @@ export const en = {
     guest: {
       title: 'Joined session {{code}}',
       connecting: 'Connecting…',
-      connected: 'Connected. You see what the sharing device has.',
+      connected: 'Connected. You see the adventure the other device shares.',
       reconnecting: 'The connection is lost. Trying again…',
       hint: 'Which view a map is shown in, such as the table view, is up to each device.',
       leave: 'Leave session',
     },
+    follow: {
+      label: 'Other devices follow my view',
+      hint: 'They show the map, the floor and the part of it that this device shows.',
+      once: 'Show this view on all devices',
+    },
     error: {
+      gone: 'The adventure that was shared is not on this device any more.',
       notFound: 'There is no session with this code. Is the other device still sharing?',
       version:
         'The two devices run different versions of the app. Reload it on both, then try again.',

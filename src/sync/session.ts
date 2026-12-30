@@ -1,16 +1,10 @@
 import type { Dexie } from 'dexie'
-import {
-  applyOps,
-  onChanges,
-  readSnapshot,
-  replaceWithSnapshot,
-  type Op,
-  type Snapshot,
-} from './feed'
+import { applyOps, onChanges, replaceWithSnapshot, type Op, type Row, type Snapshot } from './feed'
 
 /**
- * A session shared between devices: one hosts, with the data in its database,
- * the others join and work on a copy of it. Every device writes to its own
+ * A session shared between devices: one hosts an adventure of its database,
+ * the others join and work on a copy of it: the adventure, all that belongs to
+ * it, and the catalogue it draws on. The host's other adventures stay its own. Every device writes to its own
  * database as it always does; what it writes is told to the others, who write
  * the same. This file is that exchange and knows nothing of how the messages
  * travel (see `peer.ts`).
@@ -24,11 +18,20 @@ export type Message =
   /** A guest's first words. `schema` is the version of its database: both have to store the same. */
   | { type: 'hello'; schema: number }
   | { type: 'refused'; reason: RefusalReason }
-  /** The host's answer: all it has. */
-  | { type: 'snapshot'; tables: Snapshot }
+  /** The host's answer: the adventure it shares, and all of it. */
+  | { type: 'snapshot'; adventureId: string; tables: Snapshot }
   /** Changes. A guest numbers its own, and the host answers each with an `ack`. */
   | { type: 'ops'; ops: Op[]; id?: number }
   | { type: 'ack'; id: number }
+  /** The host wants every guest to look at this. */
+  | { type: 'view'; view: SharedView }
+
+/** A part of a floor of a map, in map coordinates: what one device shows and the others are to show. */
+export type SharedView = {
+  mapId: string
+  floor: number
+  bounds: { x: number; y: number; width: number; height: number }
+}
 
 export type RefusalReason = 'version'
 
@@ -47,20 +50,80 @@ export type ChannelHandlers = {
 export type HostSession = {
   /** A device has connected. */
   connect(channel: Channel): ChannelHandlers
+  /**
+   * Tells every guest what to look at.
+   * @param keep also whoever joins later is told, until something else is shown or `null`.
+   */
+  show(view: SharedView | null, keep?: boolean): void
   stop(): void
+}
+
+/** The table of the adventures themselves, and the one that belongs to none of them. */
+const ADVENTURES = 'adventures'
+const CATALOGUE = 'catalogue'
+
+type Owned = Row & { adventureId?: string }
+
+/** Whether a record is part of what a session about this adventure shares. */
+function shared(adventureId: string, table: string, row: Owned): boolean {
+  if (table === CATALOGUE) return true
+  return table === ADVENTURES ? row.id === adventureId : row.adventureId === adventureId
+}
+
+async function readAdventure(db: Dexie, adventureId: string): Promise<Snapshot> {
+  return db.transaction('r', db.tables, async () => {
+    const rows = await Promise.all(
+      db.tables.map((table) =>
+        table.filter((row: Owned) => shared(adventureId, table.name, row)).toArray(),
+      ),
+    )
+    return Object.fromEntries(db.tables.map((table, index) => [table.name, rows[index]!]))
+  })
+}
+
+/**
+ * What of a guest's changes the host takes: records of the adventure, and
+ * deletions of such. The adventure itself is the host's to delete.
+ */
+async function admitted(db: Dexie, adventureId: string, ops: Op[]): Promise<Op[]> {
+  const result: Op[] = []
+  for (const op of ops) {
+    const table = db.tables.find((candidate) => candidate.name === op.table)
+    if (!table) continue
+    if ('put' in op) {
+      result.push({ ...op, put: op.put.filter((row) => shared(adventureId, op.table, row)) })
+    } else if (op.table !== ADVENTURES) {
+      const rows = (await table.bulkGet(op.delete)) as (Owned | undefined)[]
+      const ids = rows.flatMap((row) => (row && shared(adventureId, op.table, row) ? [row.id] : []))
+      result.push({ ...op, delete: ids })
+    }
+  }
+  return result
 }
 
 export function hostSession(
   db: Dexie,
+  adventureId: string,
   { onGuests }: { onGuests?: (count: number) => void } = {},
 ): HostSession {
   type Guest = { send(message: Message): void }
   const guests = new Set<Guest>()
   /** Changes from guests are written one after another, in the order they arrived. */
   let work: Promise<unknown> = Promise.resolve()
+  /** What whoever joins is told to look at. */
+  let kept: SharedView | null = null
 
   const stopListening = onChanges(db, (ops, origin) => {
-    for (const guest of guests) if (guest !== origin) guest.send({ type: 'ops', ops })
+    // What is deleted is said by id alone: to whom it was nothing, it still is nothing.
+    const told = ops
+      .map((op) =>
+        'put' in op
+          ? { ...op, put: op.put.filter((row) => shared(adventureId, op.table, row)) }
+          : op,
+      )
+      .filter((op) => !('put' in op) || op.put.length > 0)
+    if (told.length === 0) return
+    for (const guest of guests) if (guest !== origin) guest.send({ type: 'ops', ops: told })
   })
 
   return {
@@ -83,15 +146,16 @@ export function hostSession(
             // One it already holds is sent again, which does no harm.
             guests.add(guest)
             onGuests?.(guests.size)
-            void readSnapshot(db).then((tables) => {
-              channel.send({ type: 'snapshot', tables })
+            void readAdventure(db, adventureId).then((tables) => {
+              channel.send({ type: 'snapshot', adventureId, tables })
               for (const queued of waiting ?? []) channel.send(queued)
               waiting = null
+              if (kept) channel.send({ type: 'view', view: kept })
             })
           } else if (message.type === 'ops' && guests.has(guest) && Array.isArray(message.ops)) {
             const { ops, id } = message
             work = work
-              .then(() => applyOps(db, ops, guest))
+              .then(async () => applyOps(db, await admitted(db, adventureId, ops), guest))
               // A change that cannot be written is still answered: the guest waits for it.
               .catch(() => undefined)
               .then(() => {
@@ -104,6 +168,10 @@ export function hostSession(
         },
       }
     },
+    show(view, keep = false) {
+      kept = keep ? view : null
+      if (view) for (const guest of guests) guest.send({ type: 'view', view })
+    },
     stop() {
       stopListening()
       guests.clear()
@@ -112,8 +180,10 @@ export function hostSession(
 }
 
 type GuestOptions = {
-  /** The database holds what the host has, and follows it from now on. */
-  onReady?: () => void
+  /** The database holds the adventure the host shares, and follows it from now on. */
+  onReady?: (adventureId: string) => void
+  /** The host wants this looked at. */
+  onView?: (view: SharedView) => void
   onRefused?: (reason: RefusalReason) => void
 }
 
@@ -124,7 +194,7 @@ type GuestOptions = {
 export function joinSession(
   db: Dexie,
   channel: Channel,
-  { onReady, onRefused }: GuestOptions = {},
+  { onReady, onRefused, onView }: GuestOptions = {},
 ): ChannelHandlers {
   const host = {}
   let ready = false
@@ -166,7 +236,7 @@ export function joinSession(
           .then(() => replaceWithSnapshot(db, message.tables, host))
           .then(() => {
             ready = true
-            onReady?.()
+            onReady?.(message.adventureId)
           })
           .catch(() => undefined)
       } else if (message.type === 'ops') {
@@ -180,6 +250,9 @@ export function joinSession(
       } else if (message.type === 'ack') {
         count(sent.get(message.id) ?? [], -1)
         sent.delete(message.id)
+      } else if (message.type === 'view') {
+        // In its place among the changes: the map it speaks of may have come with them.
+        work = work.then(() => onView?.(message.view))
       } else if (message.type === 'refused') {
         onRefused?.(message.reason)
       }

@@ -1,4 +1,4 @@
-import { useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -36,6 +36,13 @@ import { useWakeLock, wakeLockSupported } from '../../hooks/useWakeLock'
 import { NotFoundPage } from '../../pages/NotFoundPage'
 import { lastMapKey } from '../../lastMap'
 import { paths } from '../../paths'
+import {
+  directedViewAtom,
+  followAtom,
+  obeyedViewAtom,
+  sessionAtom,
+  showToGuestsAtom,
+} from '../../state/session'
 import { useToast } from '../../state/toasts'
 import { sessionDialogAtom, useSessionLabel } from '../session/SessionButton'
 import { Icon } from '../ui/Icon'
@@ -67,6 +74,9 @@ import { ZoomControls } from './ZoomControls'
  * The floor is shared by both screens of a map. The view is not: they differ in
  * what lies around the map, and at the table the whole floor is the better start.
  */
+/** While the guests follow, how often at most they are told where to look, in milliseconds. */
+const FOLLOW_INTERVAL = 80
+
 type SavedView = { view: View; size: { width: number; height: number } } | null
 
 const KEY_ZOOM_FACTOR = 1.25
@@ -221,6 +231,49 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     setFloor(next)
     writeSetting(floorKey, next)
   }
+
+  // In a shared session the host can have the guests look at what it looks at:
+  // all the time, or once.
+  const session = useAtomValue(sessionAtom)
+  const hosting = session.role === 'host' && session.adventureId === adventureId
+  const following = hosting && session.follow
+  const setFollow = useSetAtom(followAtom)
+  const showToGuests = useSetAtom(showToGuestsAtom)
+  /** Goes up whenever the canvas shows another part of the map. */
+  const [viewChanges, setViewChanges] = useState(0)
+  const lastTold = useRef(0)
+  const showHere = () => {
+    const bounds = canvas.current?.visible()
+    if (bounds && bounds.width > 0) showToGuests({ mapId, floor, bounds })
+  }
+  useEffect(() => {
+    if (!following) return
+    // While the view moves the guests are told a few times a second, and where it came to rest.
+    const wait = Math.max(0, FOLLOW_INTERVAL - (Date.now() - lastTold.current))
+    const timer = setTimeout(() => {
+      lastTold.current = Date.now()
+      const bounds = canvas.current?.visible()
+      if (bounds && bounds.width > 0) showToGuests({ mapId, floor, bounds })
+    }, wait)
+    return () => clearTimeout(timer)
+  }, [following, mapId, floor, viewChanges, showToGuests])
+
+  // And a guest does as the host says, once each time it is said.
+  const directed = useAtomValue(directedViewAtom)
+  const [obeyed, setObeyed] = useAtom(obeyedViewAtom)
+  const due = directed && directed.number !== obeyed && directed.view.mapId === mapId && directed
+  /** The number of what the floor was last taken from. */
+  const [floorTaken, setFloorTaken] = useState(0)
+  if (due && floorTaken !== due.number) {
+    setFloorTaken(due.number)
+    setFloor(due.view.floor)
+  }
+  useEffect(() => {
+    if (!due) return
+    setObeyed(due.number)
+    writeSetting(floorKey, due.view.floor)
+    canvas.current?.show(due.view.bounds)
+  }, [due, setObeyed, floorKey])
 
   /** Does something to the map so that it can be undone, and says so if it fails. */
   const run = (label: string, action: () => Promise<unknown>, mergeKey?: string) =>
@@ -663,6 +716,22 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
               <button type="button" role="menuitem" onClick={() => openSession(true)}>
                 {sessionLabel}
               </button>
+              {hosting && (
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={following}
+                  onClick={() => setFollow(!following)}
+                >
+                  {t('session.follow.label')}
+                  <small>{t('session.follow.hint')}</small>
+                </button>
+              )}
+              {hosting && !following && (
+                <button type="button" role="menuitem" onClick={showHere}>
+                  {t('session.follow.once')}
+                </button>
+              )}
               {wakeLockSupported && (
                 <button
                   type="button"
@@ -726,6 +795,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
           initialView={saved}
           onViewChange={(view, shownScale, size) => {
             setScale(shownScale)
+            setViewChanges((count) => count + 1)
             remember(view && { view, size })
           }}
         >

@@ -130,15 +130,8 @@ export async function applyOps(
   })
 }
 
-/** Everything in the database, by table. */
+/** Records by table. */
 export type Snapshot = Record<string, Row[]>
-
-export async function readSnapshot(db: Dexie): Promise<Snapshot> {
-  return db.transaction('r', db.tables, async () => {
-    const rows = await Promise.all(db.tables.map((table) => table.toArray() as Promise<Row[]>))
-    return Object.fromEntries(db.tables.map((table, index) => [table.name, rows[index]!]))
-  })
-}
 
 /** Makes the database hold what the snapshot holds and nothing else, in one transaction. */
 export async function replaceWithSnapshot(

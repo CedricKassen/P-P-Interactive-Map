@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
-import { renderApp, setupApp } from './test/app'
+import { openNewAdventure, renderApp, setupApp } from './test/app'
 
 setupApp()
 
@@ -10,7 +10,8 @@ test('the dialog offers to share and to join, and takes a whole code only', asyn
   await renderApp()
   await user.click(screen.getByRole('button', { name: 'Share' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Play on several devices' }))
-  expect(dialog.getByRole('button', { name: 'Start sharing' })).toBeInTheDocument()
+  // Nothing to share here: an adventure is.
+  expect(dialog.getByText(/Open the adventure you want to share/)).toBeInTheDocument()
 
   const join = dialog.getByRole('button', { name: 'Join' })
   expect(join).toBeDisabled()
@@ -26,9 +27,10 @@ test('the dialog offers to share and to join, and takes a whole code only', asyn
 test('a browser that cannot connect to other devices says so', async () => {
   const user = userEvent.setup()
   await renderApp()
+  await openNewAdventure(user, 'Lost Mine')
   await user.click(screen.getByRole('button', { name: 'Share' }))
   // jsdom has no WebRTC.
-  await user.click(screen.getByRole('button', { name: 'Start sharing' }))
+  await user.click(await screen.findByRole('button', { name: 'Share “Lost Mine”' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'This browser cannot connect to other devices.',
   )

@@ -1,11 +1,14 @@
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useHref, useLocation, useNavigate } from 'react-router'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useHref, useLocation, useMatch, useNavigate } from 'react-router'
 import { paths } from '../../paths'
+import { databaseAtom } from '../../state/database'
 import {
   CODE_LENGTH,
   endSessionAtom,
+  followAtom,
   joinSessionAtom,
   normalizeCode,
   sessionAtom,
@@ -30,7 +33,17 @@ export function SessionDialog({ onClose }: { onClose: () => void }) {
   const startHosting = useSetAtom(startHostingAtom)
   const join = useSetAtom(joinSessionAtom)
   const end = useSetAtom(endSessionAtom)
+  const setFollow = useSetAtom(followAtom)
   const navigate = useNavigate()
+  // What can be shared is the adventure that is open; what is shared has its name said.
+  // Both are this device's own, whatever the screens show.
+  const db = useAtomValue(databaseAtom)
+  const openId = useMatch('/:adventureId/*')?.params.adventureId ?? ''
+  const namedId = session.role === 'host' ? session.adventureId : openId
+  const name = useLiveQuery(
+    async () => (await db.adventures.get(namedId))?.name ?? null,
+    [db, namedId],
+  )
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [code, setCode] = useState('')
@@ -77,9 +90,20 @@ export function SessionDialog({ onClose }: { onClose: () => void }) {
     >
       {session.role === 'host' ? (
         <>
-          <h2 id={titleId}>{t('session.host.title')}</h2>
+          <h2 id={titleId}>{t('session.host.title', { name: name ?? '' })}</h2>
           <p>{t('session.host.intro')}</p>
-          <HostInvitation code={session.code} />
+          <HostInvitation code={session.code} adventureId={session.adventureId} />
+          <label className="session-follow">
+            <input
+              type="checkbox"
+              checked={session.follow}
+              onChange={(event) => setFollow(event.target.checked)}
+            />
+            <span>
+              {t('session.follow.label')}
+              <small>{t('session.follow.hint')}</small>
+            </span>
+          </label>
           <p role="status" className="session-status">
             {session.status === 'starting'
               ? t('session.host.starting')
@@ -123,9 +147,13 @@ export function SessionDialog({ onClose }: { onClose: () => void }) {
           <section className="session-choice">
             <h3>{t('session.idle.hostHeading')}</h3>
             <p>{t('session.idle.hostHint')}</p>
-            <button type="button" className="primary" onClick={() => void startHosting()}>
-              {t('session.idle.host')}
-            </button>
+            {name ? (
+              <button type="button" className="primary" onClick={() => void startHosting(openId)}>
+                {t('session.idle.host', { name })}
+              </button>
+            ) : (
+              name === null && <p className="session-first">{t('session.idle.openFirst')}</p>
+            )}
           </section>
           <section className="session-choice">
             <h3>{t('session.idle.joinHeading')}</h3>
@@ -160,13 +188,15 @@ export function SessionDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** How another device gets in: the code to type, or a link to the screen the host is on. */
-function HostInvitation({ code }: { code: string }) {
+function HostInvitation({ code, adventureId }: { code: string; adventureId: string }) {
   const { t } = useTranslation()
   const toast = useToast()
   const { pathname } = useLocation()
-  // The others are sent to the map as it is run, not to its drawing tools.
+  // The others are sent to the map as it is run, not to its drawing tools; and to the
+  // adventure if this device is somewhere else altogether.
+  const home = paths.adventure(adventureId)
   const href = useHref({
-    pathname: pathname.replace(/\/edit$/, ''),
+    pathname: pathname.startsWith(`${home}/`) ? pathname.replace(/\/edit$/, '') : home,
     search: `?${JOIN_PARAM}=${code}`,
   })
   const link = new URL(href, window.location.origin).href

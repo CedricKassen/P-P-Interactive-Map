@@ -365,23 +365,25 @@ export const de: Translation = {
     idle: {
       title: 'Auf mehreren Geräten spielen',
       intro:
-        'Ein Gerät teilt seine Abenteuer, die anderen treten bei. Alle sehen jede Änderung sofort und können selbst ändern. Für den Verbindungsaufbau wird kurz das Internet gebraucht; danach sprechen die Geräte direkt miteinander.',
+        'Ein Gerät teilt ein Abenteuer, die anderen treten bei. Alle sehen jede Änderung sofort und können selbst ändern. Für den Verbindungsaufbau wird kurz das Internet gebraucht; danach sprechen die Geräte direkt miteinander.',
       hostHeading: 'Von diesem Gerät teilen',
-      hostHint: 'Für die Spielleitung: Die anderen sehen und ändern, was auf diesem Gerät liegt.',
-      host: 'Teilen starten',
+      hostHint:
+        'Für die Spielleitung: Die anderen sehen und ändern dieses Abenteuer und den Katalog, sonst nichts auf diesem Gerät.',
+      host: '„{{name}}“ teilen',
+      openFirst: 'Öffne das Abenteuer, das du teilen möchtest, und komm dann hierher zurück.',
       joinHeading: 'Einem anderen Gerät beitreten',
       joinHint:
-        'Zeigt die Abenteuer des teilenden Geräts. Deine eigenen bleiben unberührt und sind nach dem Verlassen wieder da.',
+        'Zeigt das Abenteuer, das das andere Gerät teilt. Deine eigenen bleiben unberührt und sind nach dem Verlassen wieder da.',
       code: 'Code',
       join: 'Beitreten',
     },
     host: {
-      title: 'Dieses Gerät teilt',
+      title: '„{{name}}“ wird geteilt',
       intro:
         'Auf dem anderen Gerät das Bild scannen, oder diese App öffnen, „Teilen“ wählen und den Code eingeben.',
       code: 'Code',
       qr: 'QR-Code des Links zu dieser Sitzung',
-      linkHint: 'Der Link öffnet die Ansicht, in der du gerade bist.',
+      linkHint: 'Der Link öffnet dieses Abenteuer, auf der Karte, auf der du gerade bist.',
       copy: 'Link kopieren',
       copied: 'Link kopiert',
       starting: 'Wird vorbereitet…',
@@ -393,12 +395,18 @@ export const de: Translation = {
     guest: {
       title: 'Sitzung {{code}} beigetreten',
       connecting: 'Verbindung wird aufgebaut…',
-      connected: 'Verbunden. Du siehst, was das teilende Gerät hat.',
+      connected: 'Verbunden. Du siehst das Abenteuer, das das andere Gerät teilt.',
       reconnecting: 'Die Verbindung ist unterbrochen. Neuer Versuch…',
       hint: 'In welcher Ansicht eine Karte gezeigt wird, etwa der Tischansicht, entscheidet jedes Gerät selbst.',
       leave: 'Sitzung verlassen',
     },
+    follow: {
+      label: 'Andere Geräte folgen meiner Ansicht',
+      hint: 'Sie zeigen die Karte, die Etage und den Ausschnitt, den dieses Gerät zeigt.',
+      once: 'Diese Ansicht auf allen Geräten zeigen',
+    },
     error: {
+      gone: 'Das geteilte Abenteuer gibt es auf diesem Gerät nicht mehr.',
       notFound: 'Es gibt keine Sitzung mit diesem Code. Teilt das andere Gerät noch?',
       version:
         'Auf den beiden Geräten laufen verschiedene Versionen der App. Auf beiden neu laden und noch einmal versuchen.',

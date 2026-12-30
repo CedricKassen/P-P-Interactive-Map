@@ -1022,6 +1022,22 @@ dialog.session {
   user-select: all;
 }
 
+.session-follow {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  margin-top: 1rem;
+}
+
+.session-follow small {
+  display: block;
+  color: var(--soft);
+}
+
+.session-choice .session-first {
+  color: var(--text);
+}
+
 .session-status small {
   display: block;
   margin-top: 0.25rem;

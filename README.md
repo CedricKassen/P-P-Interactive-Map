@@ -81,19 +81,23 @@ pnpm dev
   floor and view a map was left at, table view, keeping the screen on.
 - `src/hooks/useDatabase.ts` — the database for components, and live queries that re-run when the
   data they read changes.
-- `src/sync/` — a session shared between devices: one hosts with its own data, the others join
-  and work on a copy. `feed.ts` makes the database report what every transaction wrote, as whole
-  records and deleted ids, and repeats such changes from elsewhere. `session.ts` is the exchange:
-  a guest gets everything the host has, then each tells the other what it writes; the host
-  decides the order, so when two change the same record at once, all end up with the change that
-  reached the host last. `peer.ts` carries the messages over WebRTC, straight from device to
-  device; only to find each other do they need a PeerJS server (the public one, or your own in
+- `src/sync/` — a session shared between devices: one hosts an adventure of its own, the others
+  join and work on a copy of it: the adventure, all that belongs to it, and the catalogue. The
+  host's other adventures never leave it, and a guest cannot change or delete them. `feed.ts`
+  makes the database report what every transaction wrote, as whole records and deleted ids, and
+  repeats such changes from elsewhere. `session.ts` is the exchange: a guest gets the adventure,
+  then each tells the other what it writes; the host decides the order, so when two change the
+  same record at once, all end up with the change that reached the host last. The host can also
+  tell the guests what to look at (a map, a floor and a part of it): once, or all the time while
+  they follow it. `peer.ts` carries the messages over WebRTC, straight from device to device;
+  only to find each other do they need a PeerJS server (the public one, or your own in
   `VITE_PEER_SERVER`), and so the internet for a moment. `src/state/session.ts` runs it for the
   app: a guest's copy is a database of its own (`pp-interactive-map-session`), shown in place of
   the device's data while the session lasts and deleted on leaving; a reload picks the session
   up again, on the host under the same code. `src/components/session/` is the dialog (code, link
-  and QR code to join) and what goes with it on every screen. Undo, the floor and view of a map
-  and the table view stay each device's own. Whoever joins can change everything the host has.
+  and QR code to join) and what goes with it on every screen: it keeps a guest inside the shared
+  adventure and takes it to the map the host shows. Undo and the table view stay each device's
+  own, and so do the floor and view of a map unless the host directs them.
 - `src/state/` — Jotai atoms. `databaseAtom` opens the database; components suspend on it.
 - `src/i18n/` — i18next setup and the bundled `en`/`de` translations. `en.ts` is the source of
   truth for keys; a key missing from `de.ts` is a type error.

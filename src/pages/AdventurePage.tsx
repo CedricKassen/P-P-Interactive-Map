@@ -1,3 +1,4 @@
+import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { EnemiesSection } from '../components/adventure/EnemiesSection'
@@ -11,6 +12,7 @@ import { renameAdventure } from '../db/adventures'
 import { PHONE, useMediaQuery } from '../hooks/useMediaQuery'
 import { useDatabase, useLiveRow, useLiveRows } from '../hooks/useDatabase'
 import { paths } from '../paths'
+import { sessionAtom } from '../state/session'
 import { NotFoundPage } from './NotFoundPage'
 
 /**
@@ -25,6 +27,8 @@ export function AdventurePage() {
   const { adventureId = '' } = useParams()
   const [search] = useSearchParams()
   const phone = useMediaQuery(PHONE)
+  // A guest of a shared session has this adventure and no other: there is nowhere to go back to.
+  const guest = useAtomValue(sessionAtom).role === 'guest'
   const { result: adventure, loading } = useLiveRow(
     (db) => db.adventures.get(adventureId),
     [adventureId],
@@ -53,10 +57,12 @@ export function AdventurePage() {
             <span>{t('maps.heading')}</span>
           </Link>
         ) : (
-          <Link className="map-back" to={paths.adventures()}>
-            <Icon name="back" />
-            <span>{t('adventures.heading')}</span>
-          </Link>
+          !guest && (
+            <Link className="map-back" to={paths.adventures()}>
+              <Icon name="back" />
+              <span>{t('adventures.heading')}</span>
+            </Link>
+          )
         )}
         <EditableName
           name={adventure.name}
@@ -66,7 +72,7 @@ export function AdventurePage() {
         </EditableName>
         <span className="spacer" />
         <SessionButton />
-        {view !== 'maps' && (
+        {view !== 'maps' && !guest && (
           <Link className="button" to={paths.catalogue()}>
             {t('catalogue.heading')}
           </Link>

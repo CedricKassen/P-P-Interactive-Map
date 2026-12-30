@@ -1,8 +1,10 @@
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { paths } from '../../paths'
 import {
+  directedViewAtom,
   endSessionAtom,
   joinSessionAtom,
   resumeSessionAtom,
@@ -17,7 +19,8 @@ import { JOIN_PARAM, SessionDialog } from './SessionDialog'
 /**
  * What a shared session needs on every screen: it is picked up again after a
  * reload, a link to one is followed, its dialog is shown, and what happens to
- * the connection is said. While a session is being joined for the first time
+ * the connection is said. A guest is kept inside the adventure the host shares
+ * and taken to the map the host wants looked at. While a session is being joined for the first time
  * that takes the place of the screens: they would show this device's own data.
  */
 export function SessionHost({ children }: { children: ReactNode }) {
@@ -47,6 +50,29 @@ export function SessionHost({ children }: { children: ReactNode }) {
       { replace: true },
     )
   }, [linked, join, resume, setSearch])
+
+  // A guest has the one adventure, wherever it was when it joined.
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const home = session.role === 'guest' && !waiting ? session.adventureId : undefined
+  useEffect(() => {
+    if (!home) return
+    const inside =
+      pathname === paths.adventure(home) || pathname.startsWith(`${paths.adventure(home)}/`)
+    if (!inside) void navigate(paths.adventure(home), { replace: true })
+  }, [home, pathname, navigate])
+
+  // The host says which map to look at; the map screen does the rest. Followed once
+  // each time: afterwards the guest is free to go elsewhere.
+  const directed = useAtomValue(directedViewAtom)
+  const taken = useRef(0)
+  useEffect(() => {
+    if (!directed || !home || taken.current === directed.number) return
+    taken.current = directed.number
+    const map = paths.map(home, directed.view.mapId)
+    if (pathname !== map && pathname !== paths.mapEdit(home, directed.view.mapId))
+      void navigate(map)
+  }, [directed, home, pathname, navigate])
 
   const before = useRef<SessionState>(session)
   useEffect(() => {
