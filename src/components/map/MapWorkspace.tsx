@@ -816,12 +816,17 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
             </aside>
           )
         ) : (
-          trayOpen && (
-            <aside className="map-side" aria-label={t('map.tray.heading')}>
+          // With the lists closed, what is selected still shows what it has: its
+          // values belong to it, wherever it was picked, on the map or in a list.
+          (trayOpen || tokenInspector) && (
+            <aside
+              className="map-side"
+              aria-label={trayOpen ? t('map.tray.heading') : t('map.inspector.label')}
+            >
               {tokenInspector || nothingSelected}
-              {actorsSection}
-              {itemsSection}
-              {notesSection}
+              {trayOpen && actorsSection}
+              {trayOpen && itemsSection}
+              {trayOpen && notesSection}
             </aside>
           )
         )}
