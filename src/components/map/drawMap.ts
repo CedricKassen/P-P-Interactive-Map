@@ -1,5 +1,6 @@
 import { GRID_SIZE, type Point } from '../../db/placements'
 import type { CharacterKind } from '../../db/schemas/placement'
+import { drawNote, type MapNote } from './drawNotes'
 import { drawFixtures, drawRoomLabels, drawSpaces, type PlanScene } from './drawPlan'
 import { mapToScreen, type View } from './view'
 
@@ -18,8 +19,13 @@ export type Scene = PlanScene & {
   height: number
   view: View
   tokens: MapToken[]
-  /** The token that has keyboard focus, if any. */
+  /** The game master's notes on this floor. */
+  notes: MapNote[]
+  /** The token or note that has keyboard focus, if any. */
   focusedId: string | null
+  selectedNoteId: string | null
+  /** Whether the selected note shows the corner it is resized by. */
+  resizableNotes: boolean
   /** The token that was picked, by pointer or keyboard, to act on. */
   selectedTokenId: string | null
   colors: { foreground: string; background: string; focus: string }
@@ -34,7 +40,7 @@ const LABEL_FONT = '14px system-ui, sans-serif'
 
 /**
  * Paints one frame, bottom to top: rooms and hallways, the grid, the rooms'
- * numbers, doors and stairs, then the tokens in order (later ones on top).
+ * numbers, doors and stairs, the notes, then the tokens in order (later ones on top).
  */
 export function drawMap(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.clearRect(0, 0, scene.width, scene.height)
@@ -42,6 +48,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: Scene): void {
   drawGrid(ctx, scene)
   drawRoomLabels(ctx, scene)
   drawFixtures(ctx, scene)
+  for (const note of scene.notes) drawNote(ctx, scene, note)
   for (const token of scene.tokens) drawToken(ctx, scene, token)
 }
 

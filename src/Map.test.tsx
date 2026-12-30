@@ -595,3 +595,123 @@ test('the select tool moves tokens and rooms; at the table only tokens move', as
   expect(paintedAt(run, 'Aria')).toEqual({ x: 600, y: 400 })
   await waitFor(async () => expect(await storedPlacements()).toMatchObject([{ x: 600, y: 400 }]))
 })
+
+test('sticky notes are written, ticked off, hidden and shown again, and never shown at the table', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMapEditor(user)
+  const db = await database()
+  const note = async () => (await db.notes.toArray())[0]
+  /** The texts the canvas painted last. */
+  const written = (on: HTMLElement) =>
+    lastFrame(on)
+      .filter((call) => call.method === 'fillText')
+      .map((call) => call.args[0])
+
+  // The note tool sticks a note where the map is tapped, ready to be written on.
+  await user.keyboard('7')
+  expect(screen.getByRole('button', { name: 'Note' })).toHaveAttribute('aria-pressed', 'true')
+  tap(canvas, 300, 200)
+  const text = await screen.findByRole('textbox', { name: 'Text' })
+  await waitFor(() => expect(text).toHaveFocus())
+  // It is three cells by two, around where the map was tapped.
+  expect(await note()).toMatchObject({ x: 225, y: 150, width: 150, height: 100, floor: 0 })
+  expect(await note()).toMatchObject({ done: false, hidden: false })
+  await user.type(text, 'Trap here')
+  await user.tab()
+  await within(canvas).findByRole('button', { name: 'Note: Trap here' })
+  expect(written(canvas)).toContain('Trap here')
+
+  // A tap on a note picks it up instead of sticking another on top; a drag moves it.
+  // Like a token, it is let go of by tapping it once more.
+  tap(canvas, 310, 210)
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Text' })).toBeNull())
+  expect(await db.notes.count()).toBe(1)
+  await useTool(user, 'Select')
+  dragOnCanvas(canvas, [310, 210], [400, 300], [410, 310])
+  await waitFor(async () => expect(await note()).toMatchObject({ x: 325, y: 250 }))
+
+  // The selected note is resized by its bottom right corner, or a cell at a time beside the map.
+  tap(canvas, 400, 300)
+  await screen.findByRole('textbox', { name: 'Text' })
+  dragOnCanvas(canvas, [475, 350], [500, 380], [525, 400])
+  await waitFor(async () => expect(await note()).toMatchObject({ width: 200, height: 150 }))
+  await user.click(screen.getByRole('button', { name: 'Height: one cell less' }))
+  await waitFor(async () => expect(await note()).toMatchObject({ width: 200, height: 100 }))
+  expect(await note()).toMatchObject({ x: 325, y: 250 })
+  // It can be any of a few colours.
+  await user.click(screen.getByRole('radio', { name: 'Blue' }))
+  await waitFor(async () => expect(await note()).toMatchObject({ color: '#93c5fd' }))
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Blue' })).toBeChecked())
+
+  // A note zooms with the map: at 125% around the canvas centre (400, 300) it is a quarter larger.
+  await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+  dragOnCanvas(canvas, [556.25, 362.5], [600, 400], [618.75, 425])
+  await waitFor(async () => expect(await note()).toMatchObject({ width: 250, height: 150 }))
+  await user.click(screen.getByRole('button', { name: 'Zoom out' }))
+  await user.click(screen.getByRole('button', { name: 'Height: one cell less' }))
+  await waitFor(async () => expect(await note()).toMatchObject({ width: 250, height: 100 }))
+
+  // The box on the note ticks it off, and a second tap opens it again.
+  tap(canvas, 341, 334)
+  await waitFor(async () => expect(await note()).toMatchObject({ done: true }))
+  tap(canvas, 341, 334)
+  await waitFor(async () => expect(await note()).toMatchObject({ done: false }))
+
+  // Ticked off in the inspector, hidden from the list of notes.
+  await user.click(screen.getByRole('checkbox', { name: 'Completed' }))
+  await waitFor(async () => expect(await note()).toMatchObject({ done: true }))
+  expect(await screen.findByText('Open: 0 · Hidden: 0')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Hide note: Trap here' }))
+  await waitFor(() => expect(written(canvas)).not.toContain('Trap here'))
+  expect(within(canvas).queryByRole('button', { name: /^Note:/ })).not.toBeInTheDocument()
+  expect(await screen.findByText('Open: 0 · Hidden: 1')).toBeInTheDocument()
+
+  // Hiding can be undone like everything else, and the list shows hidden notes again.
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(written(canvas)).toContain('Trap here'))
+  await user.click(screen.getByRole('button', { name: 'Redo' }))
+  await waitFor(() => expect(written(canvas)).not.toContain('Trap here'))
+  await user.click(screen.getByRole('button', { name: 'Show all hidden notes' }))
+  await waitFor(() => expect(written(canvas)).toContain('Trap here'))
+
+  // Running a session, a tap on a note picks it up: it is ticked off (or reopened) and hidden there.
+  const run = await runSession(user)
+  await waitFor(() => expect(written(run)).toContain('Trap here'))
+  // So does the box on the note itself, without picking the note up.
+  tap(run, 341, 334)
+  await waitFor(async () => expect(await note()).toMatchObject({ done: false }))
+  expect(screen.queryByRole('toolbar', { name: /^Note:/ })).not.toBeInTheDocument()
+  tap(run, 400, 300)
+  const bar = await screen.findByRole('toolbar', { name: 'Note: Trap here' })
+  await user.click(within(bar).getByRole('button', { name: 'Completed' }))
+  await waitFor(async () => expect(await note()).toMatchObject({ done: true }))
+  // A note is not moved here: a drag that starts on it pans the map (there and back).
+  dragOnCanvas(run, [400, 300], [450, 330], [400, 300])
+  expect(await note()).toMatchObject({ x: 325, y: 250, width: 250, height: 100 })
+  await user.click(within(bar).getByRole('button', { name: 'Hide on the map' }))
+  await waitFor(() => expect(written(run)).not.toContain('Trap here'))
+
+  // The list beside the map has the hidden note, and hides or shows all of them at once.
+  await user.click(screen.getByRole('button', { name: 'Show note: Trap here' }))
+  await waitFor(() => expect(written(run)).toContain('Trap here'))
+  await user.click(screen.getByRole('button', { name: 'Hide all notes' }))
+  await waitFor(() => expect(written(run)).not.toContain('Trap here'))
+  expect(await note()).toMatchObject({ hidden: true })
+  await user.click(screen.getByRole('button', { name: 'Show all hidden notes' }))
+  await waitFor(() => expect(written(run)).toContain('Trap here'))
+
+  // Notes can also be switched off for this screen, whatever each of them says.
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('menuitemcheckbox', { name: 'Notes on the map' }))
+  expect(written(run)).not.toContain('Trap here')
+  expect(await note()).toMatchObject({ hidden: false })
+  await user.click(screen.getByRole('button', { name: 'Switch notes on' }))
+  expect(written(run)).toContain('Trap here')
+
+  // The players never see a note, nor anything that says there is one.
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('menuitemcheckbox', { name: /^Table view/ }))
+  expect(written(run)).not.toContain('Trap here')
+  expect(within(run).queryByRole('button', { name: /^Note:/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('toolbar', { name: /^Note:/ })).not.toBeInTheDocument()
+})

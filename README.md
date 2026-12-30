@@ -45,7 +45,13 @@ pnpm dev
   `planActions.ts` the same additions without a pointer (a door in a wall, a hallway between two
   rooms), and `reveal.ts` which tokens the players may see in the table view: their own, and
   enemies only while a player stands in the same room. `confine.ts` keeps players inside the rooms,
-  hallways and stairs of a floor unless it has no rooms or a door that leads outside. Rooms and connections snap to the grid;
+  hallways and stairs of a floor unless it has no rooms or a door that leads outside.
+  `drawNotes.ts` paints the game master's sticky notes (`notes` in the database: a text, a
+  colour, a size in map coordinates so that they zoom with the map, open or completed, shown
+  or hidden) with a box on each to tick it off. They are placed, written and moved in the editor
+  (`NoteInspector.tsx`). In the editor and while running a session they are ticked off and
+  hidden, one by one (`NoteBar.tsx` for a note tapped during a session) or all at once, and
+  listed with the hidden ones included (`NotesPanel.tsx`). The table view never shows them. Rooms and connections snap to the grid;
   tokens do not. Whatever is on the canvas also
   has a hidden button inside it, and every action a way that is not a drag.
 - `src/db/history.ts` — undo and redo for one map while it is open. Kept in memory, not stored:

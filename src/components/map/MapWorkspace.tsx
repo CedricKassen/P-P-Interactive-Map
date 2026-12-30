@@ -3,6 +3,18 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { createMapHistory } from '../../db/history'
 import {
+  addNote,
+  deleteNote,
+  growNote,
+  moveNote,
+  nudgeNote,
+  resizeNote,
+  setNotesHidden,
+  toggleNoteDone,
+  type NoteChanges,
+  updateNote,
+} from '../../db/notes'
+import {
   changePlacementFloor,
   movePlacement,
   nudgePlacement,
@@ -27,6 +39,9 @@ import { TOOLS, type Tool } from './editTools'
 import { FloorRail, type FloorSummary } from './FloorRail'
 import { Inspector } from './Inspector'
 import { MapCanvas, type MapCanvasHandle, type MapMode } from './MapCanvas'
+import { NoteBar } from './NoteBar'
+import { NoteInspector } from './NoteInspector'
+import { NotesPanel } from './NotesPanel'
 import { mapToCells, resolveFloor, roomsPerFloor, type PlanSelection } from './plan'
 import { roomAround } from './planActions'
 import { itemKey, labelItems } from './planLabels'
@@ -56,9 +71,13 @@ const isWide = () => window.matchMedia?.(WIDE).matches ?? true
  * - `run`, for the table: the map, its tokens and its floors. Nothing here can
  *   change the floor plan. A "table view" is for when the players can see the
  *   screen: it hides the list of players and enemies, and on the map every
- *   enemy that no player shares a room with (see `reveal.ts`).
+ *   enemy that no player shares a room with (see `reveal.ts`), and all notes.
  * - `edit`, for preparing: the drawing tools, an inspector for what is
  *   selected, and the same tokens, so a map can be drawn and populated in one place.
+ *   Sticky notes are placed, written and deleted here.
+ *
+ * Both forms tick notes off and hide them, one at a time or all at once, and
+ * list them all, so that a hidden one can be shown again.
  *
  * Everything that changes the map goes through its undo history.
  */
@@ -84,7 +103,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const { t } = useTranslation()
   const db = useDatabase()
   const toast = useToast()
-  const { adventure, map, characters, plan } = data
+  const { adventure, map, characters, plan, notes } = data
   const adventureId = adventure.id
   const mapId = map.id
   const editing = mode === 'edit'
@@ -104,7 +123,11 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const [tool, setTool] = useState<Tool>(plan.rooms.length === 0 ? 'room' : 'select')
   const [selection, setSelection] = useState<PlanSelection | null>(null)
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
+  const [freshNoteId, setFreshNoteId] = useState<string | null>(null)
   const [placingId, setPlacingId] = useState<string | null>(null)
+  const [notesOpen, setNotesOpen] = useState(true)
+  const [showNotes, setShowNotes] = useLocalSetting('show-notes', true)
   const [trayOpen, setTrayOpen] = useState(() => !editing && isWide())
   const [tableView, setTableView] = useLocalSetting('table-view', false)
   const [keepAwake, setKeepAwake] = useLocalSetting('keep-awake', true)
@@ -113,6 +136,8 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   // At the table, whoever the players may not see is not on the map at all:
   // not painted, not to be grabbed, and not counted on its floor.
   const tokens = atTable ? revealedTokens(plan, data.tokens) : data.tokens
+  // Notes are the game master's: never at the table, and while running a session only if wanted.
+  const notesOnMap = atTable || (!editing && !showNotes) ? [] : notes.filter((note) => !note.hidden)
 
   const history = useMemo(() => createMapHistory(db, mapId), [db, mapId])
   const past = useSyncExternalStore(history.subscribe, history.getState)
@@ -140,6 +165,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const selectedRoom =
     (selectedItem?.kind === 'room' && floorPlan.rooms.find((r) => r.id === selectedItem.id)) || null
   const selectedToken = tokens.find((token) => token.id === selectedTokenId) ?? null
+  const selectedNote = (!atTable && notes.find((note) => note.id === selectedNoteId)) || null
   const placing = characters.find((c) => c.id === placingId && !c.token) ?? null
   const placedCount = characters.filter((character) => character.token).length
 
@@ -225,12 +251,45 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     setSelectedTokenId(id)
     if (id) {
       setSelection(null)
+      setSelectedNoteId(null)
       setPlacingId(null)
     }
   }
   const selectItem = (next: PlanSelection | null) => {
     setSelection(next)
-    if (next) setSelectedTokenId(null)
+    if (next) {
+      setSelectedTokenId(null)
+      setSelectedNoteId(null)
+    }
+  }
+  const selectNote = (id: string | null) => {
+    setSelectedNoteId(id)
+    if (id) {
+      setSelection(null)
+      setSelectedTokenId(null)
+      setPlacingId(null)
+    }
+  }
+
+  const stickNote = (at: Point) => {
+    // The id is made here, so the note is selected before it has arrived from storage.
+    const id = crypto.randomUUID()
+    run(t('map.history.noteAdded'), () => addNote(db, { id, adventureId, mapId, floor, at }))
+    selectNote(id)
+    setFreshNoteId(id)
+  }
+  const changeNote = (id: string, changes: NoteChanges) =>
+    run(
+      changes.hidden === undefined
+        ? t('map.history.noteChanged')
+        : t(changes.hidden ? 'map.history.noteHidden' : 'map.history.noteShown'),
+      () => updateNote(db, id, changes),
+    )
+  const growNoteBy = (id: string, by: Point) =>
+    run(t('map.history.noteResized'), () => growNote(db, id, by), `grow:${id}`)
+  const removeNote = (id: string) => {
+    if (id === selectedNoteId) setSelectedNoteId(null)
+    run(t('map.history.noteDeleted'), () => deleteNote(db, id))
   }
   const chooseTool = (next: Tool) => {
     canvas.current?.cancelGesture()
@@ -267,8 +326,9 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
         if (canvas.current?.cancelGesture()) return
         if (placingId) setPlacingId(null)
         else if (selectedTokenId) setSelectedTokenId(null)
+        else if (selectedNoteId) setSelectedNoteId(null)
         else setSelection(null)
-      } else if (editing && /^[1-6]$/.test(key)) chooseTool(TOOLS[Number(key) - 1]!)
+      } else if (editing && TOOLS[Number(key) - 1]) chooseTool(TOOLS[Number(key) - 1]!)
       else if (key === 'f') canvas.current?.fit()
       else if (key === '+' || key === '=') canvas.current?.zoomBy(KEY_ZOOM_FACTOR)
       else if (key === '-') canvas.current?.zoomBy(1 / KEY_ZOOM_FACTOR)
@@ -301,6 +361,53 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
         selectToken(token.id)
       }}
     />
+  )
+
+  const notesSection = (
+    <section className="tray-section" aria-label={t('map.notes.heading')}>
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={notesOpen}
+        onClick={() => setNotesOpen(!notesOpen)}
+      >
+        <span>
+          <strong>{t('map.notes.heading')}</strong>
+          <small>
+            {t('map.notes.summary', {
+              open: notes.filter((note) => !note.done).length,
+              hidden: notes.filter((note) => note.hidden).length,
+            })}
+          </small>
+        </span>
+        <Icon name={notesOpen ? 'chevronUp' : 'chevronDown'} />
+      </button>
+      {notesOpen && (
+        <NotesPanel
+          notes={notes}
+          floor={floor}
+          selectedId={selectedNote?.id ?? null}
+          onLocate={(note) => {
+            showFloor(note.floor)
+            canvas.current?.centerOn({ x: note.x + note.width / 2, y: note.y + note.height / 2 })
+            selectNote(note.id)
+          }}
+          onSetDone={(note, done) => changeNote(note.id, { done })}
+          onSetHidden={(note, hidden) => changeNote(note.id, { hidden })}
+          onSetAllHidden={(hidden) =>
+            run(t(hidden ? 'map.history.notesHidden' : 'map.history.notesShown'), () =>
+              setNotesHidden(
+                db,
+                notes.filter((note) => note.hidden !== hidden).map((note) => note.id),
+                hidden,
+              ),
+            )
+          }
+          onAdd={editing ? () => stickNote(canvas.current!.center()) : undefined}
+          onSwitchOn={editing || showNotes ? undefined : () => setShowNotes(true)}
+        />
+      )}
+    </section>
   )
 
   return (
@@ -379,6 +486,14 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 {t('map.bar.tableView')}
                 <small>{t('map.bar.tableViewHint')}</small>
               </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showNotes}
+                onClick={() => setShowNotes(!showNotes)}
+              >
+                {t('map.bar.showNotes')}
+              </button>
               {wakeLockSupported && (
                 <button
                   type="button"
@@ -424,6 +539,20 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
           }
           onRemoveToken={removeToken}
           onChangeTokenFloor={changeTokenFloor}
+          notes={notesOnMap}
+          selectedNoteId={selectedNote?.id ?? null}
+          onSelectNote={selectNote}
+          onAddNote={stickNote}
+          onMoveNote={(id, to) => run(t('map.history.noteMoved'), () => moveNote(db, id, to))}
+          onNudgeNote={(id, by) =>
+            run(t('map.history.noteMoved'), () => nudgeNote(db, id, by), `nudge:${id}`)
+          }
+          onDeleteNote={removeNote}
+          onToggleNoteDone={(id) => run(t('map.history.noteChanged'), () => toggleNoteDone(db, id))}
+          onResizeNote={(id, size) =>
+            run(t('map.history.noteResized'), () => resizeNote(db, id, size))
+          }
+          onGrowNote={growNoteBy}
           initialView={saved}
           onViewChange={(view, shownScale, size) => {
             setScale(shownScale)
@@ -459,6 +588,14 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 onDeselect={() => setSelectedTokenId(null)}
               />
             )}
+            {selectedNote && !editing && (
+              <NoteBar
+                note={selectedNote}
+                onSetDone={(done) => changeNote(selectedNote.id, { done })}
+                onSetHidden={(hidden) => changeNote(selectedNote.id, { hidden })}
+                onDeselect={() => setSelectedNoteId(null)}
+              />
+            )}
             <ZoomControls
               scale={scale}
               onZoom={(factor) => canvas.current?.zoomBy(factor)}
@@ -469,15 +606,25 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
 
         {editing ? (
           <aside className="map-side" aria-label={t('map.edit.panel')}>
-            <Inspector
-              tool={tool}
-              item={selectedItem}
-              room={selectedRoom}
-              floorPlan={floorPlan}
-              onEdit={applyEdit}
-              onRefuse={(message) => toast({ message, key: 'refused' })}
-              onAddRoom={() => applyEdit(roomAround(mapToCells(canvas.current!.center()), floor))}
-            />
+            {selectedNote ? (
+              <NoteInspector
+                note={selectedNote}
+                fresh={selectedNote.id === freshNoteId}
+                onChange={(changes) => changeNote(selectedNote.id, changes)}
+                onGrow={(by) => growNoteBy(selectedNote.id, by)}
+                onDelete={() => removeNote(selectedNote.id)}
+              />
+            ) : (
+              <Inspector
+                tool={tool}
+                item={selectedItem}
+                room={selectedRoom}
+                floorPlan={floorPlan}
+                onEdit={applyEdit}
+                onRefuse={(message) => toast({ message, key: 'refused' })}
+                onAddRoom={() => applyEdit(roomAround(mapToCells(canvas.current!.center()), floor))}
+              />
+            )}
             <section className="tray-section" aria-label={t('map.tray.heading')}>
               <button
                 type="button"
@@ -495,6 +642,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
               </button>
               {trayOpen && tray}
             </section>
+            {notesSection}
           </aside>
         ) : (
           trayOpen &&
@@ -502,6 +650,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
             <aside className="map-side" aria-label={t('map.tray.heading')}>
               <h2>{t('map.tray.heading')}</h2>
               {tray}
+              {notesSection}
             </aside>
           )
         )}

@@ -12,6 +12,7 @@ import {
   renameEnemyGroup,
 } from './enemies'
 import { deleteMap } from './maps'
+import { addNote } from './notes'
 import { applyPlanEdit, type PlanEdit } from './plan'
 import {
   changePlacementFloor,
@@ -273,17 +274,23 @@ test('deleting a map or an adventure deletes what is drawn on its maps', async (
     await db.maps.add({ id: map.mapId, adventureId: map.adventureId, name: 'Map', createdAt })
     const roomId = await drawRoom(0, 0, map)
     await edit({ type: 'createDoor', roomId, side: 'east', offset: 0 }, map)
+    await addNote(db, { id: `note-${map.mapId}`, ...map, floor: 0, at: { x: 10, y: 20 } })
   }
-  const mapIds = async (table: typeof db.rooms | typeof db.connections) =>
+  const mapIds = async (table: typeof db.rooms | typeof db.connections | typeof db.notes) =>
     (await table.toArray()).map((record) => record.mapId).sort()
 
-  await deleteMap(db, 'm1')
+  const deleted = await deleteMap(db, 'm1')
   expect(await mapIds(db.rooms)).toEqual(['m2', 'm3'])
   expect(await mapIds(db.connections)).toEqual(['m2', 'm3'])
+  expect(await mapIds(db.notes)).toEqual(['m2', 'm3'])
+  // The notes come back with the map.
+  await restore(db, deleted)
+  expect(await mapIds(db.notes)).toEqual(['m1', 'm2', 'm3'])
 
   await deleteAdventure(db, 'a1')
   expect(await mapIds(db.rooms)).toEqual(['m3'])
   expect(await mapIds(db.connections)).toEqual(['m3'])
+  expect(await mapIds(db.notes)).toEqual(['m3'])
 })
 
 test('rooms stored before they had numbers are numbered per map, in the order they were made', async () => {

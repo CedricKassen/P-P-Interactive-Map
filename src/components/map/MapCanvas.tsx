@@ -14,6 +14,8 @@ import type { CellRect, PlanEdit } from '../../db/plan'
 import { GRID_SIZE, type Point } from '../../db/placements'
 import { confineTo } from './confine'
 import { drawMap, tokenAt, type MapToken } from './drawMap'
+import { NOTE_MIN_SIZE } from '../../db/notes'
+import { noteAt, onNoteCheck, onNoteHandle, type MapNote, type NoteSize } from './drawNotes'
 import {
   beginGesture,
   draftOf,
@@ -103,6 +105,25 @@ type MapCanvasProps = {
   /** A token was sent `by` floors up (or, if negative, down). */
   onChangeTokenFloor: (id: string, by: number) => void
   /**
+   * The notes to show, on all floors. A tap selects one, and one on its box
+   * ticks it off, in both modes; moving, resizing,
+   * adding and deleting them is for edit mode.
+   */
+  notes: MapNote[]
+  selectedNoteId: string | null
+  onSelectNote: (id: string | null) => void
+  /** The note tool was used at a map position. */
+  onAddNote: (at: Point) => void
+  onMoveNote: (id: string, to: Point) => void
+  onNudgeNote: (id: string, by: Point) => void
+  onDeleteNote: (id: string) => void
+  /** The box on a note was tapped: it is ticked off, or open again. */
+  onToggleNoteDone: (id: string) => void
+  /** A note was dragged to a new size by its corner. */
+  onResizeNote: (id: string, size: NoteSize) => void
+  /** A note was made larger (or, with negative numbers, smaller) with the keyboard. */
+  onGrowNote: (id: string, by: Point) => void
+  /**
    * The view to start with, and the size of the canvas it was chosen on: on a
    * canvas of quite another size (another window, the device turned) it would
    * show some arbitrary part of the map, so the floor is fitted instead, as it
@@ -137,12 +158,26 @@ const TOKEN_MARGIN = GRID_SIZE
 type Gesture =
   | { type: 'pan'; start: Point; moved: boolean }
   | { type: 'pinch' }
-  | { type: 'token'; id: string; player: boolean; grabbedAt: Point; origin: Point; moved: boolean }
+  /** A token or a note is being dragged. `player`: it is a token that walls hold back. */
+  | {
+      type: 'move'
+      what: 'token' | 'note'
+      id: string
+      player: boolean
+      grabbedAt: Point
+      origin: Point
+      moved: boolean
+    }
+  /** The selected note is being resized by its corner. */
+  | { type: 'resizeNote'; id: string; grabbedAt: Point; origin: NoteSize; moved: boolean }
   /** A tool of the edit mode is at work; see `editGesture`. */
   | { type: 'edit' }
 
-/** A token position that is shown instead of the stored one, during and just after a drag. */
+/** A position of a token or note that is shown instead of the stored one, during and just after a drag. */
 type Override = { id: string; position: Point; storedWhenGrabbed: Point }
+
+/** The same for the size of a note. */
+type SizeOverride = { id: string; size: NoteSize; storedWhenGrabbed: NoteSize }
 
 /** The same for a room that was moved or resized. */
 type RoomOverride = { id: string; rect: CellRect; storedWhenGrabbed: CellRect }
@@ -159,6 +194,11 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  *   select it: what can be done with a selected token is up to whoever uses
  *   this component, which is told about the selection.
  * - While someone is being placed, a tap anywhere says where.
+ * - Notes lie between the floor plan and the tokens. In edit mode the select
+ *   and the note tool pick them up like tokens, and the note tool sticks a new
+ *   one wherever the map is tapped; the selected note is resized by its
+ *   bottom right corner. While running a session a note can only
+ *   be tapped, which selects it.
  * - A map has floors, of which one is shown. Rooms, doors, hallways and stairs
  *   are painted under the tokens. Tapping stairs while running a session
  *   follows them to the other floor.
@@ -168,8 +208,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  *   tool has nothing to do, and always with the middle button or two fingers.
  *
  * What is painted is invisible to assistive technology and the keyboard, so
- * every token also exists as a button inside the canvas element, and in edit
- * mode so does every room, door, hallway and stairs. Those buttons are never
+ * every token and note also exists as a button inside the canvas element, and
+ * in edit mode so does every room, door, hallway and stairs. Those buttons are never
  * displayed; they carry focus, the name and the keys.
  */
 export function MapCanvas({
@@ -190,6 +230,16 @@ export function MapCanvas({
   onNudgeToken,
   onRemoveToken,
   onChangeTokenFloor,
+  notes: allNotes,
+  selectedNoteId,
+  onSelectNote,
+  onAddNote,
+  onMoveNote,
+  onNudgeNote,
+  onDeleteNote,
+  onToggleNoteDone,
+  onResizeNote,
+  onGrowNote,
   initialView = null,
   onViewChange,
   children,
@@ -201,6 +251,7 @@ export function MapCanvas({
   const [chosenView, setChosenView] = useState<View | null>(initialView?.view ?? null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [override, setOverride] = useState<Override | null>(null)
+  const [sizeOverride, setSizeOverride] = useState<SizeOverride | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const pointers = useRef(new Map<number, Point>())
   const gesture = useRef<Gesture | null>(null)
@@ -220,16 +271,28 @@ export function MapCanvas({
   const [pending, setPending] = useState<{ draft: PlanDraft; plan: Plan } | null>(null)
 
   const tokens = allTokens.filter((token) => token.floor === floor)
+  const notes = allNotes.filter((note) => note.floor === floor)
+  /** Notes answer to the pointer with the tools that are not busy with the floor plan. */
+  const notesInReach = editing && (tool === 'select' || tool === 'note')
 
   // The override is dropped as soon as the stored position moves on from where the
-  // token was grabbed (the drag was saved, or the token was moved some other way).
-  const overridden = override && tokens.find((token) => token.id === override.id)
+  // token or note was grabbed (the drag was saved, or it was moved some other way).
+  const overridden =
+    override && [...tokens, ...notes].find((candidate) => candidate.id === override.id)
   if (
     override &&
     (overridden?.x !== override.storedWhenGrabbed.x ||
       overridden.y !== override.storedWhenGrabbed.y)
   ) {
     setOverride(null)
+  }
+  const resized = sizeOverride && notes.find((note) => note.id === sizeOverride.id)
+  if (
+    sizeOverride &&
+    (resized?.width !== sizeOverride.storedWhenGrabbed.width ||
+      resized.height !== sizeOverride.storedWhenGrabbed.height)
+  ) {
+    setSizeOverride(null)
   }
 
   if (pending && pending.plan !== plan) setPending(null)
@@ -313,6 +376,13 @@ export function MapCanvas({
   const shownTokens = tokens.map((token) =>
     override?.id === token.id ? { ...token, ...override.position } : token,
   )
+  const shownNotes = notes.map((note) => ({
+    ...note,
+    ...(override?.id === note.id ? override.position : null),
+    ...(sizeOverride?.id === note.id ? sizeOverride.size : null),
+  }))
+  /** The selected note, if its corner can be grabbed to resize it. */
+  const resizable = notesInReach ? shownNotes.find((note) => note.id === selectedNoteId) : undefined
 
   /** Position of a pointer relative to the canvas' top-left corner. */
   const toCanvas = (client: { clientX: number; clientY: number }): Point => {
@@ -415,8 +485,11 @@ export function MapCanvas({
       ...size,
       view,
       tokens: shownTokens,
+      notes: shownNotes,
       focusedId,
       selectedTokenId,
+      selectedNoteId,
+      resizableNotes: editing,
       plan: floorPlan,
       selection: selected,
       draft,
@@ -442,8 +515,8 @@ export function MapCanvas({
     return () => canvas.removeEventListener('wheel', onWheel)
   })
 
-  /** Where a dragged token is, in map coordinates, with the pointer at a canvas position. */
-  const tokenDragPosition = (drag: Gesture & { type: 'token' }, pointer: Point): Point => {
+  /** Where a dragged token or note is, in map coordinates, with the pointer at a canvas position. */
+  const dragPosition = (drag: Gesture & { type: 'move' }, pointer: Point): Point => {
     const position = {
       x: drag.origin.x + (pointer.x - drag.grabbedAt.x) / view.scale,
       y: drag.origin.y + (pointer.y - drag.grabbedAt.y) / view.scale,
@@ -451,6 +524,15 @@ export function MapCanvas({
     // A player stops at the walls of a floor that cannot be left.
     return drag.player ? confineTo(floorPlan, position) : position
   }
+
+  /** The size of a note that is being resized, with the pointer at a canvas position. */
+  const dragSize = (drag: Gesture & { type: 'resizeNote' }, pointer: Point): NoteSize => ({
+    width: Math.max(NOTE_MIN_SIZE, drag.origin.width + (pointer.x - drag.grabbedAt.x) / view.scale),
+    height: Math.max(
+      NOTE_MIN_SIZE,
+      drag.origin.height + (pointer.y - drag.grabbedAt.y) / view.scale,
+    ),
+  })
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
     const position = toCanvas(event)
@@ -466,6 +548,7 @@ export function MapCanvas({
     if (pointers.current.size === 2) {
       // A second finger turns whatever was going on into a pinch.
       setOverride(null)
+      setSizeOverride(null)
       setEditGesture(null)
       gesture.current = { type: 'pinch' }
       return
@@ -484,7 +567,8 @@ export function MapCanvas({
     if (token) {
       if (editing) onSelectionChange(null)
       gesture.current = {
-        type: 'token',
+        type: 'move',
+        what: 'token',
         id: token.id,
         player: token.kind === 'player',
         grabbedAt: position,
@@ -494,9 +578,45 @@ export function MapCanvas({
       return
     }
 
+    // The corner of the selected note is grabbed before anything else near it.
+    const stored = resizable && notes.find((candidate) => candidate.id === resizable.id)
+    if (stored && onNoteHandle(view, resizable, position, GRAB_REACH)) {
+      gesture.current = {
+        type: 'resizeNote',
+        id: stored.id,
+        grabbedAt: position,
+        origin: { width: stored.width, height: stored.height },
+        moved: false,
+      }
+      return
+    }
+
+    const noteHit = notesInReach ? noteAt(view, shownNotes, position) : undefined
+    const note = noteHit && notes.find((candidate) => candidate.id === noteHit.id)
+    if (note) {
+      onSelectionChange(null)
+      gesture.current = {
+        type: 'move',
+        what: 'note',
+        id: note.id,
+        player: false,
+        grabbedAt: position,
+        origin: { x: note.x, y: note.y },
+        moved: false,
+      }
+      return
+    }
+
     if (editing) {
       setPending(null)
       onSelectToken(null)
+      if (tool === 'note') {
+        // A tap sticks a note (see `handleTap`); a drag pans, as it does where a tool has nothing to do.
+        onSelectionChange(null)
+        gesture.current = pan
+        return
+      }
+      onSelectNote(null)
       const begun = beginGesture(tool, editContext, toCells(event))
       if (begun.selection !== undefined) select(begun.selection)
       setEditGesture(begun.gesture)
@@ -525,14 +645,22 @@ export function MapCanvas({
     } else if (current.type === 'pan') {
       if (distance(position, current.start) > TAP_SLOP) current.moved = true
       setView((v) => panBy(v, { x: position.x - previous.x, y: position.y - previous.y }))
-    } else if (current.type === 'token') {
+    } else if (current.type === 'resizeNote') {
+      if (!current.moved && distance(position, current.grabbedAt) <= TAP_SLOP) return
+      current.moved = true
+      setSizeOverride({
+        id: current.id,
+        storedWhenGrabbed: current.origin,
+        size: dragSize(current, position),
+      })
+    } else if (current.type === 'move') {
       // A finger never holds quite still: a tap on a token must not move it.
       if (!current.moved && distance(position, current.grabbedAt) <= TAP_SLOP) return
       current.moved = true
       setOverride({
         id: current.id,
         storedWhenGrabbed: current.origin,
-        position: tokenDragPosition(current, position),
+        position: dragPosition(current, position),
       })
     } else {
       const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1]
@@ -551,7 +679,11 @@ export function MapCanvas({
     if (!editing || tool === 'select') {
       if (tokenAt(view, shownTokens, position)) return 'move'
     }
-    if (!editing) return stairsAt(floorPlan.stairs, cells) ? 'pointer' : 'grab'
+    if (resizable && onNoteHandle(view, resizable, position, GRAB_REACH)) return 'nwse-resize'
+    const note = notesInReach || !editing ? noteAt(view, shownNotes, position) : undefined
+    if (note && onNoteCheck(view, note, position)) return 'pointer'
+    if (note && editing) return 'move'
+    if (!editing) return note || stairsAt(floorPlan.stairs, cells) ? 'pointer' : 'grab'
     if (tool !== 'select') return 'crosshair'
     const room = selected?.kind === 'room' && floorPlan.rooms.find((r) => r.id === selected.id)
     const handle = room && resizeHandleAt(room, cells, editContext.reach)
@@ -588,7 +720,19 @@ export function MapCanvas({
       return
     }
     onSelectToken(null)
-    if (editing) return
+    if (editing) {
+      if (tool === 'note') onAddNote(screenToMap(view, position))
+      return
+    }
+    // While running a session a note is picked with a tap, and let go of with another;
+    // a tap on its box ticks it off.
+    const note = noteAt(view, shownNotes, position)
+    if (note && onNoteCheck(view, note, position)) {
+      onToggleNoteDone(note.id)
+      return
+    }
+    onSelectNote(note && note.id !== selectedNoteId ? note.id : null)
+    if (note) return
     // At the table, stairs are a way to the floor they lead to.
     const stairs = stairsAt(floorPlan.stairs, mapToCells(screenToMap(view, position)))
     if (stairs) onFloorChange(floor + (stairs.up ? 1 : -1))
@@ -603,23 +747,40 @@ export function MapCanvas({
       else finishEditGesture()
     }
     if (current?.type === 'pan' && !current.moved && !cancelled) handleTap(toCanvas(event))
-    if (current?.type === 'token') {
-      if (!current.moved) {
+    if (current?.type === 'resizeNote' && current.moved && sizeOverride?.id === current.id) {
+      const size = cancelled ? sizeOverride.size : dragSize(current, toCanvas(event))
+      const { width, height } = current.origin
+      // The override stays until the stored size changes; a size that does not change it never would.
+      if (size.width === width && size.height === height) setSizeOverride(null)
+      else {
+        setSizeOverride({ ...sizeOverride, size })
+        onResizeNote(current.id, size)
+      }
+    }
+    if (current?.type === 'move') {
+      const note = current.what === 'note'
+      const move = note ? onMoveNote : onMoveToken
+      const tapped = shownNotes.find((candidate) => note && candidate.id === current.id)
+      if (!current.moved && !cancelled && tapped && onNoteCheck(view, tapped, toCanvas(event))) {
+        onToggleNoteDone(current.id)
+      } else if (!current.moved) {
         if (!cancelled) {
-          const picked = selectedTokenId === current.id ? null : current.id
-          onSelectToken(picked)
-          // Focus goes along, so that the keys work on the token that was tapped.
-          if (picked) focusButton(`[data-token="${picked}"]`)
+          const picked =
+            (note ? selectedNoteId : selectedTokenId) === current.id ? null : current.id
+          if (note) onSelectNote(picked)
+          else onSelectToken(picked)
+          // Focus goes along, so that the keys work on what was tapped.
+          if (picked) focusButton(`[data-${current.what}="${picked}"]`)
         }
       } else if (override?.id === current.id) {
-        // The override stays until the stored token changes, so nothing jumps back.
+        // The override stays until what is stored changes, so nothing jumps back.
         if (cancelled) {
-          onMoveToken(current.id, override.position)
+          move(current.id, override.position)
         } else {
           // Taken from this event: the last move may not have been rendered into `override` yet.
-          const position = tokenDragPosition(current, toCanvas(event))
+          const position = dragPosition(current, toCanvas(event))
           setOverride({ ...override, position })
-          onMoveToken(current.id, position)
+          move(current.id, position)
         }
       }
     }
@@ -649,6 +810,25 @@ export function MapCanvas({
     // Relative, because the token's position here may lag behind fast key presses.
     if (step) onNudgeToken(token.id, step)
     else if (floors) onChangeTokenFloor(token.id, floors)
+  }
+
+  function handleNoteKeyDown(event: KeyboardEvent, note: MapNote) {
+    // While running a session notes stay where they are.
+    if (!editing) return
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault()
+      const button = event.currentTarget
+      const next = button.nextElementSibling ?? button.previousElementSibling
+      if (next instanceof HTMLElement) next.focus()
+      onDeleteNote(note.id)
+      return
+    }
+    const step = ARROW_KEYS[event.key]
+    if (!step) return
+    event.preventDefault()
+    freezeView()
+    if (event.shiftKey) onGrowNote(note.id, step)
+    else onNudgeNote(note.id, step)
   }
 
   function handleItemKeyDown(event: KeyboardEvent, item: PlanSelection) {
@@ -702,6 +882,28 @@ export function MapCanvas({
             }}
             onBlur={() => setFocusedId(null)}
             onKeyDown={(event) => handleTokenKeyDown(event, token)}
+          />
+        ))}
+        {notes.map((note) => (
+          <button
+            key={note.id}
+            data-note={note.id}
+            type="button"
+            aria-label={
+              note.text.trim() ? t('map.note.label', { text: note.text }) : t('map.note.empty')
+            }
+            aria-description={t(editing ? 'map.note.hint' : 'map.note.runHint', {
+              state: t(note.done ? 'map.note.done' : 'map.note.open'),
+            })}
+            aria-pressed={note.id === selectedNoteId}
+            onFocus={() => {
+              setFocusedId(note.id)
+              onSelectNote(note.id)
+            }}
+            onBlur={() => setFocusedId(null)}
+            // Pressed with the keyboard: the same as a tap on the note's box.
+            onClick={() => onToggleNoteDone(note.id)}
+            onKeyDown={(event) => handleNoteKeyDown(event, note)}
           />
         ))}
         {editing &&

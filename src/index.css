@@ -1343,3 +1343,108 @@ body:has(.map-screen) .toaster {
     display: none;
   }
 }
+
+/* Notes: the selected one in the inspector, and the list of all of them. */
+
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.notes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.notes-panel ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-panel li {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin: 0;
+}
+
+.notes-panel .tray-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.notes-panel .tray-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-panel .tray-item[aria-current] {
+  border-color: var(--accent);
+}
+
+.notes-panel li[data-done] .tray-item > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.notes-panel li[data-hidden] .tray-item > span {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.note-bar .token-bar-name strong {
+  overflow: hidden;
+  max-width: 14rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-bar button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+
+.note-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.note-colors > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.note-colors button {
+  width: 2.25rem;
+  min-width: 0;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.375rem;
+}
+
+/* The chosen paper is told apart by a ring, not by its colour alone. */
+.note-colors button[aria-checked='true'] {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}

@@ -16,6 +16,8 @@ function createContext(canvas: HTMLCanvasElement) {
       // Any property that was not assigned (fillStyle, font, …) is a drawing method.
       get(properties, name) {
         if (name in properties) return properties[name]
+        // Text is as wide as it is long: seven pixels a character.
+        if (name === 'measureText') return (text: string) => ({ width: text.length * 7 })
         return (...args: unknown[]) => {
           // Every frame starts by clearing the canvas.
           if (name === 'clearRect') frames.set(canvas, [])

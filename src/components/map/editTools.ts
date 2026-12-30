@@ -26,7 +26,16 @@ import {
  * cells (see `plan.ts`).
  */
 
-export const TOOLS = ['select', 'room', 'door', 'hallway', 'stairsUp', 'stairsDown'] as const
+/** `note` does nothing to the floor plan: what it does is up to the canvas. */
+export const TOOLS = [
+  'select',
+  'room',
+  'door',
+  'hallway',
+  'stairsUp',
+  'stairsDown',
+  'note',
+] as const
 
 export type Tool = (typeof TOOLS)[number]
 

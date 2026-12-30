@@ -7,10 +7,11 @@ import type { AppDatabase } from './database'
  * Nothing that changes a map has to know how to take itself back. `run` looks
  * at the map's records before and after an action and remembers which of them
  * differ; undoing puts the earlier versions back, redoing the later ones. This
- * covers the floor plan (rooms, connections) and who stands where (placements).
+ * covers the floor plan (rooms, connections), who stands where (placements)
+ * and the notes.
  */
 
-const TABLES = ['rooms', 'connections', 'placements'] as const
+const TABLES = ['rooms', 'connections', 'placements', 'notes'] as const
 type TableName = (typeof TABLES)[number]
 type Row = { id: string }
 type Snapshot = Record<TableName, Map<string, Row>>
@@ -61,16 +62,21 @@ export function createMapHistory(db: AppDatabase, mapId: string, limit = 100): M
   }
 
   async function snapshot(): Promise<Snapshot> {
-    const [rooms, connections, placements] = await Promise.all(
+    const [rooms, connections, placements, notes] = await Promise.all(
       TABLES.map((table) => db[table].where('mapId').equals(mapId).toArray()),
     )
     const byId = (rows: Row[] = []) => new Map(rows.map((row) => [row.id, row]))
-    return { rooms: byId(rooms), connections: byId(connections), placements: byId(placements) }
+    return {
+      rooms: byId(rooms),
+      connections: byId(connections),
+      placements: byId(placements),
+      notes: byId(notes),
+    }
   }
 
   /** Writes one side of every change back, in one transaction. */
   async function apply(changes: Change[], side: 'before' | 'after') {
-    await db.transaction('rw', db.rooms, db.connections, db.placements, async () => {
+    await db.transaction('rw', db.rooms, db.connections, db.placements, db.notes, async () => {
       for (const change of changes) {
         const row = change[side]
         // The tables hold different record types; what is put back is what was read from them.

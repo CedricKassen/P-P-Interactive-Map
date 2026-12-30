@@ -5,6 +5,7 @@ import type { ConnectionDocType } from './schemas/connection'
 import type { EnemyDocType } from './schemas/enemy'
 import type { EnemyGroupDocType } from './schemas/enemyGroup'
 import type { MapDocType } from './schemas/map'
+import type { NoteDocType } from './schemas/note'
 import type { PlacementDocType } from './schemas/placement'
 import type { PlayerDocType } from './schemas/player'
 import type { RoomDocType } from './schemas/room'
@@ -22,6 +23,8 @@ export type AppTables = {
   /** The floor plan of each map: rooms, and the doors, hallways and stairs that connect them. */
   rooms: EntityTable<RoomDocType, 'id'>
   connections: EntityTable<ConnectionDocType, 'id'>
+  /** The game master's sticky notes on each map. */
+  notes: EntityTable<NoteDocType, 'id'>
 }
 
 export type AppDatabase = Dexie & AppTables
@@ -43,7 +46,7 @@ export const DATABASE_NAME = 'pp-interactive-map-v2'
  * and an `upgrade` that rewrites existing records. Never edit a version that
  * has shipped: the app would fail to open for anyone with existing data.
  */
-const STORES_V1: Record<keyof AppTables, string> = {
+const STORES_V1: Record<Exclude<keyof AppTables, 'notes'>, string> = {
   catalogue: 'id, [kind+name]',
   adventures: 'id, name',
   maps: 'id, [adventureId+name]',
@@ -55,9 +58,14 @@ const STORES_V1: Record<keyof AppTables, string> = {
   connections: 'id, adventureId, mapId, roomId, toRoomId',
 }
 
+/** Added with version 3. */
+const STORES_V3: Record<'notes', string> = {
+  notes: 'id, adventureId, mapId',
+}
+
 /** Every table: for transactions that reach across all of them. */
 export const allTables = (db: AppDatabase) =>
-  (Object.keys(STORES_V1) as (keyof AppTables)[]).map((name) => db[name])
+  (Object.keys({ ...STORES_V1, ...STORES_V3 }) as (keyof AppTables)[]).map((name) => db[name])
 
 export type CreateDatabaseOptions = {
   name?: string
@@ -80,6 +88,22 @@ export async function createDatabase({
       last.set(room.mapId, number)
       await tx.table('rooms').update(room.id, { number })
     }
+  })
+  db.version(3).stores(STORES_V3)
+  // Notes get a colour and a size of their own and are placed by their corner: until now they
+  // were all one size on screen, around the position that was stored.
+  db.version(4).upgrade(async (tx) => {
+    await tx
+      .table<NoteDocType>('notes')
+      .toCollection()
+      .modify((note) => {
+        if (note.width !== undefined) return
+        note.color = '#fde68a'
+        note.width = 150
+        note.height = 100
+        note.x -= note.width / 2
+        note.y -= note.height / 2
+      })
   })
   await db.open()
   return db

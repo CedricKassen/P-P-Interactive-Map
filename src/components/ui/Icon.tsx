@@ -25,6 +25,7 @@ const PATHS = {
   hallway: 'M3 7h14M3 13h14',
   stairsUp: 'M3 16h4v-4h4V8h4V4M15 4l-3 1M15 4l1 3',
   stairsDown: 'M3 4h4v4h4v4h4v4M15 16l-3-1M15 16l1-3',
+  note: 'M4 4h12v8l-4 4H4zM16 12h-4v4M7 8h6M7 11h3',
 } as const
 
 export type IconName = keyof typeof PATHS

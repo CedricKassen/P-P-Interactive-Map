@@ -9,6 +9,7 @@ const CHILDREN = [
   'placements',
   'rooms',
   'connections',
+  'notes',
 ] as const
 
 /**

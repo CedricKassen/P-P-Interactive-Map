@@ -3,6 +3,7 @@ import type { MapToken } from '../components/map/drawMap'
 import { planOf, type Plan } from '../components/map/plan'
 import type { AdventureDocType } from '../db/schemas/adventure'
 import type { MapDocType } from '../db/schemas/map'
+import type { NoteDocType } from '../db/schemas/note'
 import type { CharacterKind } from '../db/schemas/placement'
 import { useLiveRow } from './useDatabase'
 
@@ -23,6 +24,8 @@ export type MapData = {
   /** The tokens on all floors. A token's id is that of its placement. */
   tokens: MapToken[]
   plan: Plan
+  /** The notes on all floors, hidden ones included, oldest first: later ones lie on top. */
+  notes: NoteDocType[]
 }
 
 /**
@@ -44,23 +47,24 @@ export function useMapData(
       ])
       // A map reached through another adventure's URL does not exist at that URL.
       if (!adventure || !map || map.adventureId !== adventureId) return undefined
-      const [players, enemies, placements, rooms, connections] = await Promise.all([
+      const [players, enemies, placements, rooms, connections, notes] = await Promise.all([
         db.players.where('adventureId').equals(adventureId).sortBy('name'),
         db.enemies.where('adventureId').equals(adventureId).sortBy('name'),
         db.placements.where('mapId').equals(mapId).toArray(),
         db.rooms.where('mapId').equals(mapId).toArray(),
         db.connections.where('mapId').equals(mapId).toArray(),
+        db.notes.where('mapId').equals(mapId).sortBy('createdAt'),
       ])
       // Oldest first: later rooms lie on top.
       rooms.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-      return { adventure, map, players, enemies, placements, rooms, connections }
+      return { adventure, map, players, enemies, placements, rooms, connections, notes }
     },
     [adventureId, mapId],
   )
 
   const data = useMemo<MapData | undefined>(() => {
     if (!result) return undefined
-    const { adventure, map, players, enemies, placements, rooms, connections } = result
+    const { adventure, map, players, enemies, placements, rooms, connections, notes } = result
     const placementOf = new Map(placements.map((placement) => [placement.characterId, placement]))
     const characters = [
       ...players.map((doc) => ({ kind: 'player' as const, doc })),
@@ -78,6 +82,7 @@ export function useMapData(
       characters,
       tokens: characters.flatMap((character) => (character.token ? [character.token] : [])),
       plan: planOf(rooms, connections),
+      notes,
     }
   }, [result])
 
