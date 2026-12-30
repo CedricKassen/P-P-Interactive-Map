@@ -5,6 +5,7 @@ import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
 import { useMapsByCharacter } from '../../hooks/useMapsByCharacter'
 import { CharacterRow } from './CharacterRow'
 import { DoneToggle } from './DoneToggle'
+import { LaneHeader } from './LaneHeader'
 
 /**
  * The items of an adventure, each with the map it lies on. Unlike players and
@@ -22,34 +23,36 @@ export function ItemsSection({ adventureId }: { adventureId: string }) {
   const mapsByCharacter = useMapsByCharacter(adventureId)
 
   return (
-    <section aria-labelledby="items-heading">
-      <h3 id="items-heading">{t('items.heading')}</h3>
-      {items.length === 0 ? (
-        <p className="hint">{t('items.empty')}</p>
-      ) : (
-        <ul className="rows">
-          {items.map((item) => (
-            <CharacterRow
-              key={item.id}
-              adventureId={adventureId}
-              character={item}
-              done={item.pickedUp}
-              actions={
-                <DoneToggle
-                  label={t('items.pickedUp')}
-                  fullLabel={t('items.pickedUpNamed', { name: item.name })}
-                  checked={!!item.pickedUp}
-                  onChange={(pickedUp) => db.items.update(item.id, { pickedUp })}
-                />
-              }
-              maps={mapsByCharacter.get(item.id)}
-              onRename={(name) => db.items.update(item.id, { name })}
-              onRecolor={(color) => db.items.update(item.id, { color })}
-              onDelete={() => deleteWithUndo(item.name, () => deleteItem(db, item.id))}
-            />
-          ))}
-        </ul>
-      )}
+    <section aria-labelledby="items-heading" className="lane">
+      <LaneHeader id="items-heading" title={t('items.heading')} count={items.length} />
+      <div className="lane-body">
+        {items.length === 0 ? (
+          <p className="hint">{t('items.empty')}</p>
+        ) : (
+          <ul className="rows">
+            {items.map((item) => (
+              <CharacterRow
+                key={item.id}
+                adventureId={adventureId}
+                character={item}
+                done={item.pickedUp}
+                actions={
+                  <DoneToggle
+                    label={t('items.pickedUp')}
+                    fullLabel={t('items.pickedUpNamed', { name: item.name })}
+                    checked={!!item.pickedUp}
+                    onChange={(pickedUp) => db.items.update(item.id, { pickedUp })}
+                  />
+                }
+                maps={mapsByCharacter.get(item.id)}
+                onRename={(name) => db.items.update(item.id, { name })}
+                onRecolor={(color) => db.items.update(item.id, { color })}
+                onDelete={() => deleteWithUndo(item.name, () => deleteItem(db, item.id))}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   )
 }

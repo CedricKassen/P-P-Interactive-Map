@@ -16,9 +16,11 @@ export function CataloguePage() {
     <section aria-labelledby="catalogue-heading">
       <h2 id="catalogue-heading">{t('catalogue.heading')}</h2>
       <p className="hint">{t('catalogue.intro')}</p>
-      {CATALOGUE_KINDS.map((kind) => (
-        <CatalogueSection key={kind} kind={kind} />
-      ))}
+      <div className="panels">
+        {CATALOGUE_KINDS.map((kind) => (
+          <CatalogueSection key={kind} kind={kind} />
+        ))}
+      </div>
     </section>
   )
 }
@@ -44,7 +46,7 @@ function CatalogueSection({ kind }: { kind: CatalogueKind }) {
   }
 
   return (
-    <section aria-labelledby={headingId}>
+    <section aria-labelledby={headingId} className="panel">
       <h3 id={headingId}>{t(`catalogue.${kind}.heading`)}</h3>
       {entries.length === 0 ? (
         <p className="hint">{t(`catalogue.${kind}.empty`)}</p>

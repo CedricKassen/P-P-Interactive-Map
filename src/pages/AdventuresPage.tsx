@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { AddByNameForm } from '../components/AddByNameForm'
+import { MapPreview } from '../components/map/MapPreview'
+import { planOf, resolveFloor, roomsPerFloor, type FloorPlan } from '../components/map/plan'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EditableName } from '../components/ui/EditableName'
 import { Icon } from '../components/ui/Icon'
@@ -14,6 +16,8 @@ import { useDeleteWithUndo } from '../hooks/useDeleteWithUndo'
 import { readSetting } from '../hooks/useLocalSetting'
 import { lastMapKey } from '../lastMap'
 import { paths } from '../paths'
+
+const NO_TOKENS: never[] = []
 
 /** `/` — all adventures. */
 export function AdventuresPage() {
@@ -28,11 +32,29 @@ export function AdventuresPage() {
   const maps = useLiveRows((db) => db.maps.toArray(), [])
   const players = useLiveRows((db) => db.players.toArray(), [])
   const enemies = useLiveRows((db) => db.enemies.toArray(), [])
+  const rooms = useLiveRows((db) => db.rooms.toArray(), [])
+  const connections = useLiveRows((db) => db.connections.toArray(), [])
 
   const countsOf = (adventureId: string) => {
     const of = (rows: { adventureId: string }[]) =>
       rows.filter((row) => row.adventureId === adventureId).length
     return { maps: of(maps), players: of(players), enemies: of(enemies) }
+  }
+
+  const lastMapOf = (adventureId: string) =>
+    maps.find(
+      (map) =>
+        map.adventureId === adventureId && map.id === readSetting<string>(lastMapKey(adventureId)),
+    )
+  /** What an adventure is recognised by: the map that was open last, or else its first. */
+  const planFor = (adventureId: string): FloorPlan => {
+    const map = lastMapOf(adventureId) ?? maps.find((map) => map.adventureId === adventureId)
+    const plan = planOf(
+      rooms.filter((room) => room.mapId === map?.id),
+      connections.filter((connection) => connection.mapId === map?.id),
+    )
+    const floors = roomsPerFloor(plan)
+    return resolveFloor(plan, floors.has(0) || floors.size === 0 ? 0 : Math.min(...floors.keys()))
   }
 
   const addForm = (
@@ -86,19 +108,18 @@ export function AdventuresPage() {
 
   return (
     <section aria-labelledby="adventures-heading">
-      <h2 id="adventures-heading">{t('adventures.heading')}</h2>
-      {addForm}
+      <div className="page-head">
+        <h2 id="adventures-heading">{t('adventures.heading')}</h2>
+        {addForm}
+      </div>
       <ul className="cards">
         {adventures.map((adventure) => (
           <AdventureCard
             key={adventure.id}
             adventure={adventure}
             counts={countsOf(adventure.id)}
-            lastMap={maps.find(
-              (map) =>
-                map.adventureId === adventure.id &&
-                map.id === readSetting<string>(lastMapKey(adventure.id)),
-            )}
+            lastMap={lastMapOf(adventure.id)}
+            plan={planFor(adventure.id)}
           />
         ))}
       </ul>
@@ -111,9 +132,11 @@ type AdventureCardProps = {
   counts: { maps: number; players: number; enemies: number }
   /** The map that was open last on this device, if it still exists. */
   lastMap: { id: string; name: string } | undefined
+  /** The floor that is shown as its picture. */
+  plan: FloorPlan
 }
 
-function AdventureCard({ adventure, counts, lastMap }: AdventureCardProps) {
+function AdventureCard({ adventure, counts, lastMap, plan }: AdventureCardProps) {
   const { t } = useTranslation()
   const db = useDatabase()
   const deleteWithUndo = useDeleteWithUndo()
@@ -123,6 +146,7 @@ function AdventureCard({ adventure, counts, lastMap }: AdventureCardProps) {
 
   return (
     <li className="card">
+      <MapPreview plan={plan} tokens={NO_TOKENS} />
       <div className="card-title">
         <EditableName
           name={name}

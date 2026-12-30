@@ -43,7 +43,7 @@ export function AddEnemyForm({ types, onAdd }: AddEnemyFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="add-enemy">
+    <form onSubmit={handleSubmit} className="add-form">
       <label>
         {t('enemies.new')}{' '}
         <input ref={nameField} value={name} onChange={(event) => setName(event.target.value)} />

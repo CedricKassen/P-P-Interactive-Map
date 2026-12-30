@@ -19,7 +19,7 @@ export function AddByNameForm({ label, submitLabel, onAdd }: AddByNameFormProps)
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} className="add-form">
       <label>
         {label} <input value={name} onChange={(event) => setName(event.target.value)} />
       </label>

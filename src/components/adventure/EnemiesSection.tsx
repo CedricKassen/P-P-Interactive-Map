@@ -21,6 +21,7 @@ import { AddEnemyForm } from './AddEnemyForm'
 import { CharacterRow } from './CharacterRow'
 import { DoneToggle } from './DoneToggle'
 import { EnemyDetails } from './EnemyDetails'
+import { LaneHeader } from './LaneHeader'
 
 /** Where an enemy can be moved: a group by its id, a group yet to be made, or out of all groups. */
 const NEW_GROUP = 'new'
@@ -165,53 +166,57 @@ export function EnemiesSection({ adventureId }: { adventureId: string }) {
   )
 
   return (
-    <section aria-labelledby="enemies-heading">
-      <h3 id="enemies-heading">{t('enemies.heading')}</h3>
-      {enemies.length === 0 ? (
-        <p className="hint">{t('enemies.empty')}</p>
-      ) : (
-        <div className="enemy-groups">
-          {named.map((group) => (
-            <DropZone
-              key={group.id}
-              target={group.id}
-              label={group.label}
-              over={over}
-              heading={
-                <EditableName
-                  name={group.label}
-                  initial={group.name ?? ''}
-                  allowBlank
-                  onRename={(name) => renameEnemyGroup(db, group.id, name)}
-                >
-                  <h4>{group.label}</h4>
-                </EditableName>
-              }
-            >
-              {renderEnemies(enemies.filter((enemy) => enemy.groupId === group.id))}
-            </DropZone>
-          ))}
+    <section aria-labelledby="enemies-heading" className="lane">
+      <LaneHeader id="enemies-heading" title={t('enemies.heading')} count={enemies.length} />
+      <div className="lane-body">
+        {enemies.length === 0 ? (
+          <p className="hint">{t('enemies.empty')}</p>
+        ) : (
+          <div className="enemy-groups">
+            {named.map((group) => (
+              <DropZone
+                key={group.id}
+                target={group.id}
+                label={group.label}
+                over={over}
+                heading={
+                  <EditableName
+                    name={group.label}
+                    initial={group.name ?? ''}
+                    allowBlank
+                    onRename={(name) => renameEnemyGroup(db, group.id, name)}
+                  >
+                    <h4>{group.label}</h4>
+                  </EditableName>
+                }
+              >
+                {renderEnemies(enemies.filter((enemy) => enemy.groupId === group.id))}
+              </DropZone>
+            ))}
 
-          {(ungrouped.length > 0 || drag) && (
-            <DropZone
-              target={NO_GROUP}
-              label={t('enemies.ungrouped')}
-              over={over}
-              heading={groups.length > 0 && <h4>{t('enemies.noGroup')}</h4>}
-              unboxed={groups.length === 0}
-            >
-              {renderEnemies(ungrouped)}
-            </DropZone>
-          )}
+            {(ungrouped.length > 0 || drag) && (
+              <DropZone
+                target={NO_GROUP}
+                label={t('enemies.ungrouped')}
+                over={over}
+                heading={groups.length > 0 && <h4>{t('enemies.noGroup')}</h4>}
+                unboxed={groups.length === 0}
+              >
+                {renderEnemies(ungrouped)}
+              </DropZone>
+            )}
 
-          {drag && (
-            <DropZone target={NEW_GROUP} label={t('enemies.newGroup')} over={over}>
-              <p>{t('enemies.newGroupHint')}</p>
-            </DropZone>
-          )}
-        </div>
-      )}
-      <AddEnemyForm types={types} onAdd={(enemy) => addEnemy(db, { adventureId, ...enemy })} />
+            {drag && (
+              <DropZone target={NEW_GROUP} label={t('enemies.newGroup')} over={over}>
+                <p>{t('enemies.newGroupHint')}</p>
+              </DropZone>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="lane-footer">
+        <AddEnemyForm types={types} onAdd={(enemy) => addEnemy(db, { adventureId, ...enemy })} />
+      </div>
 
       {drag && (
         <div className="map-drag-ghost" style={{ left: drag.at.x, top: drag.at.y }}>

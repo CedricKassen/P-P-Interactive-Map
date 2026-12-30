@@ -14,17 +14,17 @@ export const routes: RouteObject[] = [
     Component: RootLayout,
     children: [
       {
-        // Pages that are read and filled in: a header, and a column of content.
+        // The pages above an adventure: a bar that leads to each of them, and the page below it.
         Component: PageLayout,
         children: [
           { index: true, Component: AdventuresPage },
           // Static segments win over `:adventureId`, and adventure ids are UUIDs.
           { path: 'catalogue', Component: CataloguePage },
-          { path: ':adventureId', Component: AdventurePage },
           { path: '*', Component: NotFoundPage },
         ],
       },
-      // The map takes the whole window, with a bar of its own.
+      // An adventure and its maps take the whole window, each with a bar of its own.
+      { path: ':adventureId', Component: AdventurePage },
       { path: ':adventureId/:mapId', Component: MapPage },
       { path: ':adventureId/:mapId/edit', Component: MapEditPage },
     ],

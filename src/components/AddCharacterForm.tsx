@@ -42,7 +42,7 @@ export function AddCharacterForm({ onAdd }: AddCharacterFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="add-character">
+    <form onSubmit={handleSubmit} className="add-form">
       <label>
         {t('players.new')}{' '}
         <input ref={nameField} value={name} onChange={(event) => setName(event.target.value)} />

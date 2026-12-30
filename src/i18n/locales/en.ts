@@ -23,7 +23,6 @@ export const en = {
     renameAction: 'Rename',
     nameOf: 'Name of {{name}}',
     more: 'More for {{name}}',
-    breadcrumbs: 'Breadcrumbs',
     color: 'Color',
     colorOf: 'Color of {{name}}',
     fieldOf: '{{field}} of {{name}}',
@@ -72,6 +71,9 @@ export const en = {
     empty: 'No maps yet.',
     summary: 'Rooms: {{rooms}} · Floors: {{floors}} · Tokens: {{tokens}}',
     nothingDrawn: 'Nothing drawn yet',
+    actors: 'Players, enemies and items',
+    position: 'Map {{number}} of {{count}}',
+    showMap: 'Show {{name}}',
     confirmDelete: {
       title: 'Delete the map “{{name}}”?',
       body: 'Everything drawn on it goes too (rooms: {{rooms}}), and everyone on it is taken off (tokens: {{tokens}}). The players and enemies themselves stay; items on it are deleted.',

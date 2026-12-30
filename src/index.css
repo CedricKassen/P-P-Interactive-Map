@@ -34,32 +34,60 @@ body {
   margin: 0;
 }
 
+/* The pages above an adventure: under the bar, across the window. */
 .page {
-  max-width: 62rem;
-  margin: 0 auto;
-  /* Room at the bottom, so the last of a page can be scrolled clear of a message. */
-  padding: 0 1.5rem 6rem;
+  padding: 1rem 1.5rem 3rem;
 }
 
-.page-header {
+.page-screen {
+  min-height: 100dvh;
+}
+
+/* The bar of those pages stays in sight while they scroll. */
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  flex-wrap: wrap;
+  background: var(--ground);
+}
+
+.bar-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: 0.75rem;
+}
+
+.bar-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 0.875rem;
+  border-radius: 0.5rem;
+}
+
+.bar-tabs a[aria-current='page'] {
+  background: var(--raised);
+}
+
+.language-switcher {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+.page-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  gap: 0.5rem 2rem;
   align-items: center;
   margin-bottom: 1rem;
-  padding-block: 0.75rem;
-  border-bottom: 1px solid var(--line);
 }
 
-.page-header h1 {
+.page-head h2 {
   margin: 0;
-  font-size: 1.2rem;
-}
-
-.page-header nav {
-  display: flex;
-  flex: 1;
-  gap: 1rem;
 }
 
 h1,
@@ -149,20 +177,6 @@ h1 a:hover {
   color: var(--text);
 }
 
-.breadcrumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.93rem;
-}
-
-.breadcrumbs li::after {
-  content: '/';
-  color: var(--muted);
-  opacity: 0.6;
-}
-
 form {
   display: flex;
   flex-wrap: wrap;
@@ -191,7 +205,12 @@ nav a[aria-current='page'] {
   margin: 0;
 }
 
-/* ---------- The list pages: adventures, one adventure, the catalogue ---------- */
+/* In a row, under the name rather than squeezed in beside it. */
+.row-name .placed-on-maps {
+  flex-basis: 100%;
+}
+
+/* ---------- The pages around the maps: adventures, one adventure, the catalogue ---------- */
 
 h4 {
   margin: 0;
@@ -239,9 +258,14 @@ input[aria-invalid='true'] {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-  gap: 0.75rem;
-  margin-block: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+/* The adventures have the window to themselves. */
+.page .cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
 }
 
 .card {
@@ -293,18 +317,12 @@ a.card-name:hover {
   margin-top: auto;
 }
 
-.map-cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
-}
-
-.map-card {
-  flex-direction: row;
-  gap: 0.875rem;
-}
-
+/* The picture a card is recognised by: across its top, whatever its width. */
 .map-preview {
-  flex: none;
-  align-self: center;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: var(--ground);
@@ -332,7 +350,6 @@ a.card-name:hover {
 }
 
 .rows {
-  max-width: 40rem;
   margin-block: 0.5rem;
 }
 
@@ -409,6 +426,8 @@ a.card-name:hover {
 }
 
 .row-details .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-block: 0.5rem;
 }
 
@@ -470,7 +489,7 @@ a.card-name:hover {
 }
 
 /* The life points of a new character need little room. */
-.page section > form label.narrow {
+.add-form label.narrow {
   flex: 0 1 6rem;
 }
 
@@ -515,7 +534,6 @@ input[type='color'].row-color::-moz-color-swatch {
 .enemy-groups {
   display: grid;
   gap: 0.5rem;
-  max-width: 40rem;
   margin-block: 0.5rem;
 }
 
@@ -558,20 +576,12 @@ input[type='color'].row-color::-moz-color-swatch {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
-.hub-title {
-  display: flex;
-  gap: 0.25rem;
-  align-items: center;
-}
-
 /* The forms that add something: each label above its field, the button level with the fields. */
-.page section > form {
+.add-form {
   align-items: flex-end;
-  max-width: 40rem;
-  margin-block: 0.75rem;
 }
 
-.page section > form label {
+.add-form label {
   display: flex;
   flex: 1 1 9rem;
   flex-direction: column;
@@ -580,9 +590,25 @@ input[type='color'].row-color::-moz-color-swatch {
   font-size: 0.87rem;
 }
 
-.page section > form label input {
+.add-form label input {
   width: 100%;
   font-size: 1rem;
+}
+
+/* Beside a heading there is one field only: its label goes before it. */
+.page-head .add-form label,
+.lane-header .add-form label {
+  flex: 0 1 auto;
+  flex-direction: row;
+  gap: 0.625rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.page-head .add-form input,
+.lane-header .add-form input {
+  width: 16rem;
+  max-width: 100%;
 }
 
 .row .menu > button {
@@ -595,35 +621,260 @@ input[type='color'].row-color::-moz-color-swatch {
   color: var(--text);
 }
 
-/* Players and enemies side by side where there is room for both. */
-.cast {
-  display: grid;
-  gap: 0 2rem;
+/*
+ * One adventure, laid out like one of its maps: a bar, and below it the whole
+ * window. The maps are the surface; who and what the adventure has stands in
+ * panels beside them.
+ */
+.hub {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
 }
 
-@media (min-width: 56rem) {
-  .cast {
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
+.board {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 27rem;
+  min-height: 0;
+}
+
+.lane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lane-main {
+  min-height: 0;
+}
+
+.lane-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.25rem 1rem;
+}
+
+.lane-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.lane-header .add-form {
+  margin-left: auto;
+}
+
+.lane-count {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.lane-body {
+  padding: 0 1rem 0.75rem;
+}
+
+.lane-body > :first-child {
+  margin-top: 0;
+}
+
+.lane-main .lane-body {
+  flex: 1;
+  padding-bottom: 1.5rem;
+  overflow-y: auto;
+}
+
+/* What adds to a lane stays at its foot, in sight however long the list is. */
+.lane-footer {
+  flex: none;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Short of room for a lane each, players, enemies and items share one that scrolls. */
+.cast {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.cast > .lane {
+  flex: none;
+}
+
+.cast > .lane + .lane {
+  border-top: 1px solid var(--line);
+}
+
+/* In the panels a field is a well, not a box: quieter, in a list full of them. */
+.lane .rows input:not([type]),
+.lane .rows input[type='number'] {
+  border-color: transparent;
+  background: rgb(0 0 0 / 22%);
+}
+
+.lane .rows input:hover,
+.lane .rows input:focus {
+  border-color: var(--line-strong);
+}
+
+/* Who plays a character and its life points, in one line under its name. */
+.row-extra .fields {
+  flex-wrap: nowrap;
+}
+
+.row-extra .commit-field {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: row;
+  gap: 0.5rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.row-extra .commit-field[data-type='number'] {
+  flex: none;
+}
+
+.row-extra .commit-field[data-type='number'] input {
+  width: 4.5rem;
+}
+
+/*
+ * Where a pointer can hover, a row shows what can be done with it only while
+ * it is pointed at or has the focus, and its fields need not be finger-sized.
+ */
+@media (hover: hover) {
+  .row > .quiet,
+  .row-name > .quiet,
+  .drop-zone-heading > .quiet,
+  .row .menu > button,
+  .drag-handle {
+    opacity: 0;
+  }
+
+  .row:hover > .quiet,
+  .row:hover .row-name > .quiet,
+  .row:hover .menu > button,
+  .row:hover > .drag-handle,
+  .row:focus-within > .quiet,
+  .row:focus-within .row-name > .quiet,
+  .row:focus-within .menu > button,
+  .row .menu > button[aria-expanded='true'],
+  .drop-zone-heading:hover > .quiet,
+  .drop-zone-heading > .quiet:focus-visible {
+    opacity: 1;
+  }
+
+  .row:hover > .drag-handle {
+    opacity: 0.8;
+  }
+
+  .lane .rows .commit-field input {
+    min-height: 2.25rem;
+    padding-inline: 0.625rem;
   }
 }
 
-.setup {
-  margin-block: 1rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--line-strong);
-  border-radius: 0.75rem;
+@media (min-width: 100rem) {
+  .board {
+    grid-template-columns:
+      minmax(0, 1.2fr) minmax(23rem, 0.7fr) minmax(25rem, 0.8fr)
+      minmax(18rem, 0.45fr);
+  }
+
+  /* Its lanes stand in the grid themselves. */
+  .cast {
+    display: contents;
+  }
+
+  .cast > .lane,
+  .cast > .lane + .lane {
+    min-height: 0;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .cast .lane-body {
+    flex: 1;
+    overflow-y: auto;
+  }
 }
 
-.setup h3 {
-  margin-block: 0.5rem;
+/* Without room for a panel beside the maps, everything is one page that scrolls. */
+@media (max-width: 55.99rem) {
+  .hub {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .board {
+    display: block;
+  }
+
+  .lane-main .lane-body,
+  .cast {
+    overflow: visible;
+  }
+
+  .cast {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+/* The catalogue: a panel per kind of entry, side by side. */
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 34rem));
+  gap: 1rem;
+  align-items: start;
+}
+
+.panel {
+  padding: 0 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--panel);
+}
+
+.panel .add-form {
+  margin-top: 0.75rem;
+}
+
+/* A strip under the bar, for as long as something is missing. */
+.setup {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  align-items: center;
+  padding: 0.375rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.setup h2 {
+  margin: 0;
+  font-size: 0.93rem;
 }
 
 .setup ol {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
-  margin-block: 0.5rem;
+  margin: 0;
 }
 
 .setup li[data-done] {
@@ -644,6 +895,11 @@ input[type='color'].row-color::-moz-color-swatch {
 
 .first-run {
   max-width: 38rem;
+  margin: 2rem auto;
+}
+
+.first-run .add-form {
+  margin-block: 0.75rem;
 }
 
 .first-run-sample {
@@ -693,14 +949,6 @@ dialog.confirm h2 {
 @media (max-width: 40rem) {
   .page {
     padding-inline: 1rem;
-  }
-
-  .map-card {
-    flex-direction: column;
-  }
-
-  .map-preview {
-    align-self: flex-start;
   }
 }
 
@@ -867,14 +1115,10 @@ button:disabled:hover {
   color: var(--accent);
 }
 
-/*
- * Messages about what just happened. On the list pages at the bottom, clear of
- * what was just pressed; on the map screens below the bar, where no control of
- * the map lies.
- */
+/* Messages about what just happened: below the bar, where no control lies. */
 .toaster {
   position: fixed;
-  bottom: 1rem;
+  top: 4.25rem;
   left: 50%;
   z-index: 10;
   display: flex;
@@ -885,11 +1129,6 @@ button:disabled:hover {
   max-width: calc(100vw - 1.5rem);
   pointer-events: none;
   transform: translateX(-50%);
-}
-
-body:has(.map-screen) .toaster {
-  top: 4.25rem;
-  bottom: auto;
 }
 
 .toast {
@@ -1654,4 +1893,150 @@ body:has(.map-screen) .toaster {
 .note-colors button[aria-checked='true'] {
   outline: 3px solid var(--text);
   outline-offset: 2px;
+}
+
+/* ---------- An adventure on a phone ---------- */
+
+/*
+ * A phone is held to run a session: the maps have the whole screen, one at a
+ * time, swiped along. Each fills it with its picture, and has the button that
+ * starts the session at the bottom, where the thumb is.
+ */
+.hub[data-view='maps'] {
+  height: 100dvh;
+}
+
+.hub[data-view='maps'] .board {
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery {
+  flex: 1;
+}
+
+.slides {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  /* Maps that arrive later must not push the list along to keep its last slide in view. */
+  overflow-anchor: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.slides > .card {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.75rem 1rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+/* The picture takes the room the words leave, whole and in the middle of it. */
+.slides .map-preview {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.slides .card-body {
+  flex: none;
+  gap: 0.25rem;
+}
+
+.slides a.card-name {
+  font-size: 1.3rem;
+}
+
+.slides .button-row {
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.slides .button-row > a.button {
+  flex: 1;
+  justify-content: center;
+  min-height: 3.25rem;
+  font-size: 1.05rem;
+}
+
+.slides .button-row .menu > button {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+/* At the bottom of the screen a list opens upwards. */
+.slides .menu [role='menu'] {
+  top: auto;
+  bottom: calc(100% + 0.375rem);
+}
+
+.slides > .slide-add {
+  gap: 1rem;
+  justify-content: center;
+}
+
+.slide-add > a.button {
+  align-self: stretch;
+  justify-content: center;
+  margin-top: 0;
+}
+
+.slide-dots {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding-bottom: 0.25rem;
+}
+
+/* Small to look at, and still large enough to hit. */
+.slide-dots button {
+  position: relative;
+  width: 1.5rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.slide-dots button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.slide-dots button[aria-current]::after {
+  background: var(--text);
+}
+
+/* Held sideways there is little height: the picture goes beside the words. */
+@media (orientation: landscape) {
+  .slides > .card:not(.slide-add) {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .slides .card-body {
+    flex: 0 0 45%;
+    justify-content: center;
+  }
+
+  .slides .card-body .button-row {
+    margin-top: 0.75rem;
+  }
 }

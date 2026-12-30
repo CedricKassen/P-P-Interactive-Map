@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { addItemToMap } from './db/items'
 import {
   database,
@@ -13,6 +13,7 @@ import {
 } from './test/app'
 
 setupApp()
+afterEach(() => vi.unstubAllGlobals())
 
 test('navigates from the adventure list down to a map and back', async () => {
   const user = userEvent.setup()
@@ -102,8 +103,7 @@ test('adventures are cards: counted, renamed, continued, and deleted only after 
   await openNewMap(user)
   // Having run a map, the list of adventures offers to go straight back to it.
   await user.click(screen.getByRole('link', { name: 'Lost Mine' }))
-  const nav = await screen.findByRole('navigation', { name: 'Main' })
-  await user.click(within(nav).getByRole('link', { name: 'Adventures' }))
+  await user.click(await screen.findByRole('link', { name: 'Adventures' }))
 
   const card = (await screen.findByRole('link', { name: 'Lost Mine' })).closest('li')!
   expect(within(card).getByText('Maps: 1 · Players: 1 · Enemies: 0')).toBeInTheDocument()
@@ -561,4 +561,43 @@ test('an enemy is marked as slain in its row, and can be brought back', async ()
   await waitFor(() => expect(slain).toBeChecked())
   await user.click(slain)
   await waitFor(async () => expect(await db.enemies.toArray()).toMatchObject([{ slain: false }]))
+})
+
+test('on a phone an adventure is its maps, one at a time, with the rest behind a menu', async () => {
+  // jsdom has no layout: every media query is made to match, the one for a phone among them.
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  const user = userEvent.setup()
+  const router = await renderApp()
+  await user.type(await screen.findByLabelText('New adventure'), 'Lost Mine')
+  await user.click(screen.getByRole('button', { name: 'Add adventure' }))
+  await user.click(await screen.findByRole('link', { name: 'Lost Mine' }))
+  const adventurePath = router.state.location.pathname
+
+  // Nothing but the maps: no players, no enemies, and no map yet either.
+  expect(await screen.findByText('No maps yet.')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Players' })).not.toBeInTheDocument()
+  await user.type(screen.getByLabelText('New map'), 'Phandalin')
+  await user.click(screen.getByRole('button', { name: 'Add map' }))
+  expect(await screen.findByRole('link', { name: 'Run session on Phandalin' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Show Phandalin' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Edit map Phandalin' })).not.toBeInTheDocument()
+
+  // The menu of a map leads to its editor, and to everyone of the adventure.
+  await user.click(screen.getByRole('button', { name: 'More for Phandalin' }))
+  expect(screen.getByRole('menuitem', { name: 'Edit map' })).toHaveAttribute(
+    'href',
+    `${adventurePath}/${(await (await database()).maps.toArray())[0]!.id}/edit`,
+  )
+  await user.click(screen.getByRole('menuitem', { name: 'Players, enemies and items' }))
+  expect(await screen.findByRole('region', { name: 'Players' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Maps' })).not.toBeInTheDocument()
+
+  // From there the bar leads back to the maps, not out of the adventure.
+  await user.click(screen.getByRole('link', { name: 'Maps' }))
+  expect(await screen.findByRole('link', { name: 'Run session on Phandalin' })).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe(adventurePath)
 })
