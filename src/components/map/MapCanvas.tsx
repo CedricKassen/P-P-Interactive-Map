@@ -549,6 +549,12 @@ export function MapCanvas({
   })
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    // The canvas does not take the focus on a press (see `onMouseDown`), so a field that is
+    // being typed in would never be left, and what it holds would be lost when the press
+    // selects something else. Leaving it here, before anything is selected, keeps the text.
+    const active = document.activeElement
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur()
+
     const position = toCanvas(event)
     pointers.current.set(event.pointerId, position)
     freezeView()

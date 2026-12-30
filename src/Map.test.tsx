@@ -597,6 +597,23 @@ test('the select tool moves tokens and rooms; at the table only tokens move', as
   await waitFor(async () => expect(await storedPlacements()).toMatchObject([{ x: 600, y: 400 }]))
 })
 
+test('what is typed in a field is kept when the map is pressed next, without leaving the field first', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMapEditor(user)
+  const db = await database()
+
+  await user.keyboard('7')
+  tap(canvas, 300, 200)
+  const text = await screen.findByRole('textbox', { name: 'Text' })
+  await waitFor(() => expect(text).toHaveFocus())
+  await user.type(text, 'Trap here')
+  // Straight from the field to the map: the press lets go of the note.
+  tap(canvas, 600, 500)
+  await waitFor(async () =>
+    expect((await db.notes.toArray()).map((note) => note.text)).toContain('Trap here'),
+  )
+})
+
 test('sticky notes are written, ticked off, hidden and shown again, and never shown at the table', async () => {
   const user = userEvent.setup()
   const canvas = await openMapEditor(user)
