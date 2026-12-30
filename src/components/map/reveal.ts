@@ -1,11 +1,12 @@
 import type { CellRect } from '../../db/plan'
 import type { Point } from '../../db/placements'
-import type { CharacterKind } from '../../db/schemas/placement'
+import type { PlacementKind } from '../../db/schemas/placement'
 import { cellAt, contains, mapToCells, resolveFloor, type FloorPlan, type Plan } from './plan'
 
 /**
- * What the players may see of who is on a map. The floor plan is no secret,
- * but who waits in a room is, until one of the players stands in it too.
+ * What the players may see of who and what is on a map. The floor plan is no
+ * secret, but who waits in a room and what lies there is, until one of the
+ * players stands in it too.
  */
 
 const overlap = (a: CellRect, b: CellRect) =>
@@ -43,10 +44,10 @@ export function spacesOf(plan: FloorPlan): (position: Point) => string {
 }
 
 /**
- * The tokens the players may see: their own, and whoever shares a space with
- * one of them. A token stands where its centre is.
+ * The tokens the players may see: their own, and the enemies and items that
+ * share a space with one of them. A token stands where its centre is.
  */
-export function revealedTokens<T extends Point & { kind: CharacterKind; floor: number }>(
+export function revealedTokens<T extends Point & { kind: PlacementKind; floor: number }>(
   plan: Plan,
   tokens: T[],
 ): T[] {

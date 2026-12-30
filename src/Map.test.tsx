@@ -508,7 +508,8 @@ test('a map has floors: stairs join them, and tokens stand on one of them', asyn
   )
 
   // While editing, tokens are placed too: on the floor that is shown, and freely, not on the grid.
-  await user.click(screen.getByRole('button', { name: /^Players and enemies/ }))
+  await useTool(user, 'Actors')
+  expect(screen.queryByLabelText('New item')).toBeInTheDocument()
   dragFromList('Aria', { clientX: 137, clientY: 181 })
   const token = await within(canvas).findByRole('button', { name: 'Aria' })
   expect(await storedPlacements()).toEqual([{ x: 137, y: 181, floor: 1 }])
@@ -650,16 +651,25 @@ test('sticky notes are written, ticked off, hidden and shown again, and never sh
   await user.click(screen.getByRole('button', { name: 'Zoom out' }))
   await user.click(screen.getByRole('button', { name: 'Height: one cell less' }))
   await waitFor(async () => expect(await note()).toMatchObject({ width: 250, height: 100 }))
+  // What is stored is on screen a moment later: the next step waits for that, as a person would.
+  const shown = (label: string) => within(screen.getByRole('group', { name: label }))
+  await waitFor(() => expect(shown('Height').getByRole('status')).toHaveTextContent(/^2$/))
+  const completed = () => screen.getByRole('checkbox', { name: 'Completed' })
 
   // The box on the note ticks it off, and a second tap opens it again.
   tap(canvas, 341, 334)
   await waitFor(async () => expect(await note()).toMatchObject({ done: true }))
+  await waitFor(() => expect(completed()).toBeChecked())
   tap(canvas, 341, 334)
   await waitFor(async () => expect(await note()).toMatchObject({ done: false }))
+  await waitFor(() => expect(completed()).not.toBeChecked())
 
   // Ticked off in the inspector, hidden from the list of notes.
   await user.click(screen.getByRole('checkbox', { name: 'Completed' }))
   await waitFor(async () => expect(await note()).toMatchObject({ done: true }))
+  // The list of notes is beside the map with the note tool only.
+  expect(screen.queryByText('Open: 0 · Hidden: 0')).not.toBeInTheDocument()
+  await useTool(user, 'Note')
   expect(await screen.findByText('Open: 0 · Hidden: 0')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Hide note: Trap here' }))
   await waitFor(() => expect(written(canvas)).not.toContain('Trap here'))
@@ -714,4 +724,126 @@ test('sticky notes are written, ticked off, hidden and shown again, and never sh
   expect(written(run)).not.toContain('Trap here')
   expect(within(run).queryByRole('button', { name: /^Note:/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('toolbar', { name: /^Note:/ })).not.toBeInTheDocument()
+})
+
+test('items are placed by name or as a copy from the catalogue, anywhere, and hidden at the table like enemies', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMap(user)
+  const db = await database()
+  const { id: mapId, adventureId } = (await db.maps.toCollection().first())!
+  // A room of four by three cells without a door: nobody gets out of it.
+  await db.rooms.add({
+    id: 'r1',
+    adventureId,
+    mapId,
+    floor: 0,
+    number: 1,
+    x: 1,
+    y: 1,
+    width: 4,
+    height: 3,
+    createdAt: new Date().toISOString(),
+  })
+  await waitFor(() => expect(floorButton(0)).toHaveAccessibleName(/rooms: 1/))
+
+  // From scratch: a name, then a tap on the map. Aria is held back by the walls, the chest is not.
+  await user.type(screen.getByLabelText('New item'), 'Chest')
+  await user.click(screen.getByRole('button', { name: 'Place' }))
+  expect(screen.getByText('Tap the map to put Chest there')).toBeInTheDocument()
+  tap(canvas, 500, 300)
+  await within(canvas).findByRole('button', { name: 'Chest' })
+  expect(paintedAt(canvas, 'Chest')).toEqual({ x: 500, y: 300 })
+  expect(await db.items.toArray()).toMatchObject([{ name: 'Chest', mapId }])
+  dragFromList('Aria', { clientX: 500, clientY: 300 })
+  await within(canvas).findByRole('button', { name: 'Aria' })
+  expect(paintedAt(canvas, 'Aria')!.x).toBeLessThan(250)
+
+  // The item that was just placed is selected: one click puts it in the catalogue…
+  const bar = screen.getByRole('toolbar', { name: 'Chest' })
+  await user.click(within(bar).getByRole('button', { name: 'Add to catalogue' }))
+  await within(bar).findByText('In the catalogue')
+  expect(await db.catalogue.where('kind').equals('item').toArray()).toMatchObject([
+    { name: 'Chest' },
+  ])
+  // …from where copies of it are placed, here by dragging one into the room.
+  dragFromList('Chest', { clientX: 100, clientY: 100 })
+  await waitFor(async () => expect(await db.items.count()).toBe(2))
+  const inRoom = (await db.placements.toArray()).find((placement) => placement.x === 100)!
+  expect(inRoom).toMatchObject({ kind: 'item', y: 100 })
+  await db.items.update(inRoom.characterId, { name: 'Key' })
+  await within(canvas).findByRole('button', { name: 'Key' })
+
+  // At the table the players see what lies in the room Aria stands in, and not what lies elsewhere.
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('menuitemcheckbox', { name: /^Table view/ }))
+  expect(paintedAt(canvas, 'Key')).toEqual({ x: 100, y: 100 })
+  expect(paintedAt(canvas, 'Chest')).toBeNull()
+  expect(within(canvas).queryByRole('button', { name: 'Chest' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Game master view' }))
+
+  // Taken off the map, an item is gone, until that is undone. The catalogue keeps its entry.
+  await user.click(screen.getByRole('button', { name: 'Show Chest on the map' }))
+  await user.click(
+    within(screen.getByRole('toolbar', { name: 'Chest' })).getByRole('button', {
+      name: 'Take off map',
+    }),
+  )
+  await waitFor(async () => expect(await db.items.count()).toBe(1))
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(async () => expect(await db.items.count()).toBe(2))
+  expect(await db.catalogue.count()).toBe(1)
+})
+
+test('the editor renames the selected item', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMapEditor(user)
+  const db = await database()
+
+  // Who and what goes on the map is behind a tool of its own.
+  expect(screen.queryByLabelText('New item')).not.toBeInTheDocument()
+  await useTool(user, 'Actors')
+  await user.type(screen.getByLabelText('New item'), 'Potion')
+  await user.click(screen.getByRole('button', { name: 'Place' }))
+  await user.click(screen.getByRole('button', { name: 'Put in the middle' }))
+  await within(canvas).findByRole('button', { name: 'Potion' })
+
+  const name = await screen.findByLabelText('Name')
+  await user.clear(name)
+  await user.type(name, 'Healing potion{Enter}')
+  await within(canvas).findByRole('button', { name: 'Healing potion' })
+  expect(await db.items.toArray()).toMatchObject([{ name: 'Healing potion' }])
+})
+
+test('a tap on something the current tool has no use for selects it with the select tool', async () => {
+  const user = userEvent.setup()
+  const canvas = await openMapEditor(user)
+  const tools = within(screen.getByRole('toolbar', { name: 'Editing tools' }))
+  const pressed = (name: string) =>
+    expect(tools.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
+
+  // An empty map starts with the room tool: a drag draws a room, and a tap on it selects it.
+  dragOnCanvas(canvas, [60, 60], [130, 130])
+  await waitFor(async () => expect(await storedRooms()).toHaveLength(1))
+  pressed('Room')
+  tap(canvas, 90, 90)
+  await screen.findByRole('heading', { name: 'Room 1' })
+  pressed('Select')
+
+  // The stairs tool has a use for a tap in a room, and none for one on stairs that are there.
+  await useTool(user, 'Stairs up')
+  tap(canvas, 90, 90)
+  await waitFor(async () => expect(await (await database()).connections.count()).toBe(1))
+  pressed('Stairs up')
+  tap(canvas, 90, 90)
+  await screen.findByRole('heading', { name: 'Stairs up from room 1' })
+  pressed('Select')
+
+  // The actor tool leaves the floor plan alone, and a tap beside everything changes nothing.
+  await useTool(user, 'Actors')
+  tap(canvas, 600, 500)
+  pressed('Actors')
+  tap(canvas, 120, 120)
+  await screen.findByRole('heading', { name: 'Room 1' })
+  pressed('Select')
+  expect(await storedRooms()).toHaveLength(1)
 })

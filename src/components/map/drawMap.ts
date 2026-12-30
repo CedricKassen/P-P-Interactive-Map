@@ -1,12 +1,12 @@
 import { GRID_SIZE, type Point } from '../../db/placements'
-import type { CharacterKind } from '../../db/schemas/placement'
+import type { PlacementKind } from '../../db/schemas/placement'
 import { drawNote, type MapNote } from './drawNotes'
 import { drawFixtures, drawRoomLabels, drawSpaces, type PlanScene } from './drawPlan'
 import { mapToScreen, type View } from './view'
 
 export type MapToken = Point & {
   id: string
-  kind: CharacterKind
+  kind: PlacementKind
   name: string
   color: string
   /** The floor of the map the token stands on. */
@@ -83,6 +83,10 @@ function drawToken(ctx: CanvasRenderingContext2D, scene: Scene, token: MapToken)
   ctx.beginPath()
   if (token.kind === 'player') {
     ctx.arc(x, y, TOKEN_RADIUS, 0, Math.PI * 2)
+  } else if (token.kind === 'item') {
+    // Items are squares, a little smaller than whoever might pick them up.
+    const half = TOKEN_RADIUS * 0.8
+    ctx.rect(x - half, y - half, half * 2, half * 2)
   } else {
     // Enemies are diamonds, so they differ from players by more than colour.
     const reach = TOKEN_RADIUS * Math.SQRT2

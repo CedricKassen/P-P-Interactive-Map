@@ -664,7 +664,7 @@ button:disabled:hover {
   white-space: nowrap;
 }
 
-/* The colour of a player (round) or an enemy (a diamond), as on the map. */
+/* The colour of a player (round), an enemy (a diamond) or an item (a square), as on the map. */
 .swatch {
   display: inline-block;
   flex: none;
@@ -676,6 +676,11 @@ button:disabled:hover {
 .swatch[data-kind='enemy'] {
   border-radius: 0;
   transform: rotate(45deg) scale(0.82);
+}
+
+.swatch[data-kind='item'] {
+  border-radius: 0.125rem;
+  transform: scale(0.82);
 }
 
 .field {
@@ -1065,6 +1070,15 @@ body:has(.map-screen) .toaster {
   font-weight: 500;
 }
 
+/* Between the tools that draw and the others. */
+.tool-rail [role='separator'] {
+  flex: none;
+  align-self: stretch;
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--line);
+}
+
 .tool-rail button[aria-pressed='true'] {
   background: var(--text);
   color: var(--ground);
@@ -1092,12 +1106,33 @@ body:has(.map-screen) .toaster {
   box-sizing: border-box;
   flex: none;
   flex-direction: column;
-  gap: 1rem;
   width: 17.5rem;
-  padding: 0.875rem;
   border-left: 1px solid var(--line);
   background: var(--panel);
   overflow-y: auto;
+  --side-pad: 0.875rem;
+}
+
+/*
+ * The panel is a stack of sections, each as wide as the panel and ruled off
+ * from the one above: the padding is theirs, so the line runs edge to edge.
+ */
+.map-side > * {
+  flex: none;
+  padding: var(--side-pad);
+}
+
+.map-side > * + * {
+  border-top: 1px solid var(--line);
+}
+
+/* The panel's own heading belongs to what follows it. */
+.map-side > h2 {
+  padding-bottom: 0;
+}
+
+.map-side > h2 + * {
+  border-top: 0;
 }
 
 .map-side h2,
@@ -1198,13 +1233,53 @@ body:has(.map-screen) .toaster {
   padding: 0;
 }
 
+/*
+ * A section that folds away: its heading is the whole top row, and looks like
+ * a heading, not like a button. The chevron says that it folds.
+ */
+.map-side > .tray-section {
+  gap: 0;
+  padding: 0;
+}
+
+.map-side > .tray-section > :not(.disclosure) {
+  padding: 0 var(--side-pad) var(--side-pad);
+}
+
 .disclosure {
   display: flex;
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  min-height: 3.25rem;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0.625rem var(--side-pad);
+  border: 0;
+  border-radius: 0;
+  background: none;
   text-align: left;
+}
+
+.disclosure:hover {
+  background: none;
+}
+
+.disclosure:focus-visible {
+  outline-offset: -3px;
+}
+
+.disclosure strong {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.disclosure .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.disclosure:hover .icon {
+  color: var(--text);
 }
 
 .disclosure > span {
@@ -1214,6 +1289,7 @@ body:has(.map-screen) .toaster {
 
 .disclosure small {
   color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .token-tray ul {
@@ -1288,7 +1364,13 @@ body:has(.map-screen) .toaster {
     overflow-x: auto;
   }
 
-  /* All six side by side, also on a phone: a tool that has to be scrolled to is not found. */
+  .tool-rail [role='separator'] {
+    width: 1px;
+    height: auto;
+    margin: 0 0.125rem;
+  }
+
+  /* All side by side, also on a phone: a tool that has to be scrolled to is not found. */
   .tool-rail button {
     flex: 1 1 0;
     width: auto;

@@ -17,11 +17,23 @@ export type MapCharacter = {
   token?: MapToken
 }
 
+/** An item on the map. Unlike a character it is always placed. */
+export type MapItem = {
+  id: string
+  name: string
+  color: string
+  token: MapToken
+}
+
 export type MapData = {
   adventure: AdventureDocType
   map: MapDocType
   characters: MapCharacter[]
-  /** The tokens on all floors. A token's id is that of its placement. */
+  /** The items lying on this map. */
+  items: MapItem[]
+  /** The items of the global catalogue, by name: what a copy can be placed of. */
+  catalogueItems: { id: string; name: string }[]
+  /** The tokens on all floors, items first: whoever stands on one is painted over it. A token's id is that of its placement. */
   tokens: MapToken[]
   plan: Plan
   /** The notes on all floors, hidden ones included, oldest first: later ones lie on top. */
@@ -47,17 +59,31 @@ export function useMapData(
       ])
       // A map reached through another adventure's URL does not exist at that URL.
       if (!adventure || !map || map.adventureId !== adventureId) return undefined
-      const [players, enemies, placements, rooms, connections, notes] = await Promise.all([
-        db.players.where('adventureId').equals(adventureId).sortBy('name'),
-        db.enemies.where('adventureId').equals(adventureId).sortBy('name'),
-        db.placements.where('mapId').equals(mapId).toArray(),
-        db.rooms.where('mapId').equals(mapId).toArray(),
-        db.connections.where('mapId').equals(mapId).toArray(),
-        db.notes.where('mapId').equals(mapId).sortBy('createdAt'),
-      ])
+      const [players, enemies, items, catalogueItems, placements, rooms, connections, notes] =
+        await Promise.all([
+          db.players.where('adventureId').equals(adventureId).sortBy('name'),
+          db.enemies.where('adventureId').equals(adventureId).sortBy('name'),
+          db.items.where('mapId').equals(mapId).sortBy('name'),
+          db.catalogue.where('kind').equals('item').sortBy('name'),
+          db.placements.where('mapId').equals(mapId).toArray(),
+          db.rooms.where('mapId').equals(mapId).toArray(),
+          db.connections.where('mapId').equals(mapId).toArray(),
+          db.notes.where('mapId').equals(mapId).sortBy('createdAt'),
+        ])
       // Oldest first: later rooms lie on top.
       rooms.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-      return { adventure, map, players, enemies, placements, rooms, connections, notes }
+      return {
+        adventure,
+        map,
+        players,
+        enemies,
+        items,
+        catalogueItems,
+        placements,
+        rooms,
+        connections,
+        notes,
+      }
     },
     [adventureId, mapId],
   )
@@ -76,11 +102,23 @@ export function useMapData(
       const { id, x, y, floor } = placement
       return { ...base, token: { ...base, id, x, y, floor } }
     })
+    const items = result.items.flatMap((doc): MapItem[] => {
+      const placement = placementOf.get(doc.id)
+      if (!placement) return []
+      const { id, x, y, floor } = placement
+      const { name, color } = doc
+      return [{ id: doc.id, name, color, token: { id, kind: 'item', name, color, x, y, floor } }]
+    })
     return {
       adventure,
       map,
       characters,
-      tokens: characters.flatMap((character) => (character.token ? [character.token] : [])),
+      items,
+      catalogueItems: result.catalogueItems.map(({ id, name }) => ({ id, name })),
+      tokens: [
+        ...items.map((item) => item.token),
+        ...characters.flatMap((character) => (character.token ? [character.token] : [])),
+      ],
       plan: planOf(rooms, connections),
       notes,
     }

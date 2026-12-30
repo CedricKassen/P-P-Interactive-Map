@@ -7,6 +7,7 @@ const CHILDREN = [
   'enemies',
   'enemyGroups',
   'placements',
+  'items',
   'rooms',
   'connections',
   'notes',

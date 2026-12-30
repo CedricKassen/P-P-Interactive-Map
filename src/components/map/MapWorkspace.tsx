@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
+import { addItemToCatalogue, sameName } from '../../db/catalogue'
 import { createMapHistory } from '../../db/history'
+import { addItemToMap, ITEM_COLOR, updateItem, type ItemChanges } from '../../db/items'
 import {
   addNote,
   deleteNote,
@@ -18,15 +20,17 @@ import {
   changePlacementFloor,
   movePlacement,
   nudgePlacement,
+  placementId,
   placeOnMap,
   removePlacement,
   type Point,
   type Settle,
 } from '../../db/placements'
 import { applyPlanEdit, type PlanEdit } from '../../db/plan'
+import type { CharacterKind } from '../../db/schemas/placement'
 import { useDatabase } from '../../hooks/useDatabase'
 import { readSetting, useLocalSetting, writeSetting } from '../../hooks/useLocalSetting'
-import { useMapData, type MapCharacter, type MapData } from '../../hooks/useMapData'
+import { useMapData, type MapData } from '../../hooks/useMapData'
 import { useWakeLock, wakeLockSupported } from '../../hooks/useWakeLock'
 import { NotFoundPage } from '../../pages/NotFoundPage'
 import { lastMapKey } from '../../lastMap'
@@ -38,6 +42,8 @@ import { confine, confineTo } from './confine'
 import { TOOLS, type Tool } from './editTools'
 import { FloorRail, type FloorSummary } from './FloorRail'
 import { Inspector } from './Inspector'
+import { ItemInspector } from './ItemInspector'
+import { ItemTray } from './ItemTray'
 import { MapCanvas, type MapCanvasHandle, type MapMode } from './MapCanvas'
 import { NoteBar } from './NoteBar'
 import { NoteInspector } from './NoteInspector'
@@ -64,16 +70,24 @@ const KEY_ZOOM_FACTOR = 1.25
 const WIDE = '(min-width: 56rem)'
 const isWide = () => window.matchMedia?.(WIDE).matches ?? true
 
+/** What waits to be put on the map: a player or an enemy of the adventure, or a new item by its name. */
+type Placeable =
+  | { kind: CharacterKind; id: string; name: string; color: string }
+  | { kind: 'item'; name: string; color: string }
+
 /**
  * One map, full screen, in one of two forms that share this component but are
  * separate pages:
  *
  * - `run`, for the table: the map, its tokens and its floors. Nothing here can
  *   change the floor plan. A "table view" is for when the players can see the
- *   screen: it hides the list of players and enemies, and on the map every
- *   enemy that no player shares a room with (see `reveal.ts`), and all notes.
+ *   screen: it hides the list of players, enemies and items, and on the map every
+ *   enemy and item that no player shares a room with (see `reveal.ts`), and all notes.
  * - `edit`, for preparing: the drawing tools, an inspector for what is
  *   selected, and the same tokens, so a map can be drawn and populated in one place.
+ *   The panel beside the map follows the tool: who and what goes on the map is listed with
+ *   the actor tool, the notes with the note tool.
+ *   Items are put on the map in either form, by name or as a copy from the catalogue.
  *   Sticky notes are placed, written and deleted here.
  *
  * Both forms tick notes off and hide them, one at a time or all at once, and
@@ -103,7 +117,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const { t } = useTranslation()
   const db = useDatabase()
   const toast = useToast()
-  const { adventure, map, characters, plan, notes } = data
+  const { adventure, map, characters, items: mapItems, catalogueItems, plan, notes } = data
   const adventureId = adventure.id
   const mapId = map.id
   const editing = mode === 'edit'
@@ -126,14 +140,18 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
   const [freshNoteId, setFreshNoteId] = useState<string | null>(null)
   const [placingId, setPlacingId] = useState<string | null>(null)
+  /** The name of the item that waits to be placed. There is never both this and `placingId`. */
+  const [placingItem, setPlacingItem] = useState<string | null>(null)
   const [notesOpen, setNotesOpen] = useState(true)
+  const [actorsOpen, setActorsOpen] = useState(true)
+  const [itemsOpen, setItemsOpen] = useState(true)
   const [showNotes, setShowNotes] = useLocalSetting('show-notes', true)
   const [trayOpen, setTrayOpen] = useState(() => !editing && isWide())
   const [tableView, setTableView] = useLocalSetting('table-view', false)
   const [keepAwake, setKeepAwake] = useLocalSetting('keep-awake', true)
   const atTable = !editing && tableView
   useWakeLock(!editing && keepAwake)
-  // At the table, whoever the players may not see is not on the map at all:
+  // At the table, whoever and whatever the players may not see is not on the map at all:
   // not painted, not to be grabbed, and not counted on its floor.
   const tokens = atTable ? revealedTokens(plan, data.tokens) : data.tokens
   // Notes are the game master's: never at the table, and while running a session only if wanted.
@@ -166,7 +184,17 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     (selectedItem?.kind === 'room' && floorPlan.rooms.find((r) => r.id === selectedItem.id)) || null
   const selectedToken = tokens.find((token) => token.id === selectedTokenId) ?? null
   const selectedNote = (!atTable && notes.find((note) => note.id === selectedNoteId)) || null
-  const placing = characters.find((c) => c.id === placingId && !c.token) ?? null
+  const selectedMapItem =
+    (selectedToken?.kind === 'item' &&
+      mapItems.find((item) => item.token.id === selectedToken.id)) ||
+    null
+  const placing: Placeable | null =
+    characters.find((c) => c.id === placingId && !c.token) ??
+    (placingItem ? { kind: 'item', name: placingItem, color: ITEM_COLOR } : null)
+  const stopPlacing = () => {
+    setPlacingId(null)
+    setPlacingItem(null)
+  }
   const placedCount = characters.filter((character) => character.token).length
 
   const rooms = roomsPerFloor(plan)
@@ -218,13 +246,23 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
   }
 
   const nameOf = (tokenId: string) => tokens.find((token) => token.id === tokenId)?.name ?? ''
-  /** Players stay inside where a floor cannot be left; enemies stand wherever they are put. */
+  /** Players stay inside where a floor cannot be left; enemies and items are wherever they are put. */
   const settleFor = (tokenId: string): Settle | undefined =>
     tokens.find((token) => token.id === tokenId)?.kind === 'player'
       ? (onFloor, to) => confine(plan, onFloor, to)
       : undefined
-  const place = (character: MapCharacter, at: Point) => {
-    setPlacingId(null)
+  const place = (what: Placeable, at: Point) => {
+    stopPlacing()
+    if (what.kind === 'item') {
+      // The id is made here, so the item is selected before it has arrived from storage.
+      const id = crypto.randomUUID()
+      run(t('map.history.tokenPlaced', { name: what.name }), () =>
+        addItemToMap(db, { id, adventureId, mapId, name: what.name, at, floor }),
+      )
+      selectToken(placementId(mapId, id))
+      return
+    }
+    const character = what
     run(t('map.history.tokenPlaced', { name: character.name }), () =>
       placeOnMap(db, {
         adventureId,
@@ -252,7 +290,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     if (id) {
       setSelection(null)
       setSelectedNoteId(null)
-      setPlacingId(null)
+      stopPlacing()
     }
   }
   const selectItem = (next: PlanSelection | null) => {
@@ -267,7 +305,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     if (id) {
       setSelection(null)
       setSelectedTokenId(null)
-      setPlacingId(null)
+      stopPlacing()
     }
   }
 
@@ -291,9 +329,22 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     if (id === selectedNoteId) setSelectedNoteId(null)
     run(t('map.history.noteDeleted'), () => deleteNote(db, id))
   }
+  const changeItem = (item: { id: string; name: string }, changes: ItemChanges) =>
+    run(
+      t('map.history.itemChanged', { name: item.name }),
+      () => updateItem(db, item.id, changes),
+      // A colour is picked by trying several: they are undone as one.
+      changes.color ? `item-color:${item.id}` : undefined,
+    )
+  const inCatalogue = (name: string) => catalogueItems.some((entry) => sameName(entry.name, name))
+  const addToCatalogue = (name: string) =>
+    void addItemToCatalogue(db, name).then(
+      () => toast({ message: t('map.token.addedToCatalogue', { name }), key: 'catalogue' }),
+      () => toast({ message: t('common.failed') }),
+    )
   const chooseTool = (next: Tool) => {
     canvas.current?.cancelGesture()
-    setPlacingId(null)
+    stopPlacing()
     setTool(next)
   }
 
@@ -324,7 +375,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
       if (key === 'escape') {
         // Abandons what is being drawn, or else lets go of whatever is picked.
         if (canvas.current?.cancelGesture()) return
-        if (placingId) setPlacingId(null)
+        if (placing) stopPlacing()
         else if (selectedTokenId) setSelectedTokenId(null)
         else if (selectedNoteId) setSelectedNoteId(null)
         else setSelection(null)
@@ -344,8 +395,9 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
       adventureId={adventureId}
       characters={characters}
       floor={floor}
-      placingId={placing?.id ?? null}
+      placingId={placing && placing.kind !== 'item' ? placing.id : null}
       onPick={(character) => {
+        setPlacingItem(null)
         setPlacingId(character?.id ?? null)
         setSelectedTokenId(null)
       }}
@@ -363,51 +415,98 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
     />
   )
 
-  const notesSection = (
-    <section className="tray-section" aria-label={t('map.notes.heading')}>
+  const itemTray = (
+    <ItemTray
+      catalogue={catalogueItems}
+      items={mapItems}
+      floor={floor}
+      placingName={placingItem}
+      onPick={(name) => {
+        setPlacingId(null)
+        setPlacingItem(name)
+        setSelectedTokenId(null)
+      }}
+      onDrop={(name, client) => {
+        const at = canvas.current?.clientToMap(client)
+        if (at) place({ kind: 'item', name, color: ITEM_COLOR }, at)
+      }}
+      onLocate={({ token }) => {
+        showFloor(token.floor)
+        canvas.current?.centerOn(token)
+        selectToken(token.id)
+      }}
+    />
+  )
+
+  /** A part of the panel beside the map that folds away under its heading. */
+  const fold = (
+    heading: string,
+    summary: string,
+    open: boolean,
+    setOpen: (open: boolean) => void,
+    content: ReactNode,
+  ) => (
+    <section className="tray-section" aria-label={heading}>
       <button
         type="button"
         className="disclosure"
-        aria-expanded={notesOpen}
-        onClick={() => setNotesOpen(!notesOpen)}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
       >
         <span>
-          <strong>{t('map.notes.heading')}</strong>
-          <small>
-            {t('map.notes.summary', {
-              open: notes.filter((note) => !note.done).length,
-              hidden: notes.filter((note) => note.hidden).length,
-            })}
-          </small>
+          <strong>{heading}</strong>
+          <small>{summary}</small>
         </span>
-        <Icon name={notesOpen ? 'chevronUp' : 'chevronDown'} />
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} />
       </button>
-      {notesOpen && (
-        <NotesPanel
-          notes={notes}
-          floor={floor}
-          selectedId={selectedNote?.id ?? null}
-          onLocate={(note) => {
-            showFloor(note.floor)
-            canvas.current?.centerOn({ x: note.x + note.width / 2, y: note.y + note.height / 2 })
-            selectNote(note.id)
-          }}
-          onSetDone={(note, done) => changeNote(note.id, { done })}
-          onSetHidden={(note, hidden) => changeNote(note.id, { hidden })}
-          onSetAllHidden={(hidden) =>
-            run(t(hidden ? 'map.history.notesHidden' : 'map.history.notesShown'), () =>
-              setNotesHidden(
-                db,
-                notes.filter((note) => note.hidden !== hidden).map((note) => note.id),
-                hidden,
-              ),
-            )
-          }
-          onAdd={editing ? () => stickNote(canvas.current!.center()) : undefined}
-          onSwitchOn={editing || showNotes ? undefined : () => setShowNotes(true)}
-        />
-      )}
+      {open && content}
     </section>
+  )
+  const actorsSection = fold(
+    t('map.tray.heading'),
+    t('map.tray.summary', { placed: placedCount, total: characters.length }),
+    actorsOpen,
+    setActorsOpen,
+    tray,
+  )
+  const itemsSection = fold(
+    t('map.items.heading'),
+    t('map.items.summary', { count: mapItems.length }),
+    itemsOpen,
+    setItemsOpen,
+    itemTray,
+  )
+  const notesSection = fold(
+    t('map.notes.heading'),
+    t('map.notes.summary', {
+      open: notes.filter((note) => !note.done).length,
+      hidden: notes.filter((note) => note.hidden).length,
+    }),
+    notesOpen,
+    setNotesOpen,
+    <NotesPanel
+      notes={notes}
+      floor={floor}
+      selectedId={selectedNote?.id ?? null}
+      onLocate={(note) => {
+        showFloor(note.floor)
+        canvas.current?.centerOn({ x: note.x + note.width / 2, y: note.y + note.height / 2 })
+        selectNote(note.id)
+      }}
+      onSetDone={(note, done) => changeNote(note.id, { done })}
+      onSetHidden={(note, hidden) => changeNote(note.id, { hidden })}
+      onSetAllHidden={(hidden) =>
+        run(t(hidden ? 'map.history.notesHidden' : 'map.history.notesShown'), () =>
+          setNotesHidden(
+            db,
+            notes.filter((note) => note.hidden !== hidden).map((note) => note.id),
+            hidden,
+          ),
+        )
+      }
+      onAdd={editing ? () => stickNote(canvas.current!.center()) : undefined}
+      onSwitchOn={editing || showNotes ? undefined : () => setShowNotes(true)}
+    />,
   )
 
   return (
@@ -480,7 +579,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 aria-checked={false}
                 onClick={() => {
                   setTableView(true)
-                  setPlacingId(null)
+                  stopPlacing()
                 }}
               >
                 {t('map.bar.tableView')}
@@ -516,6 +615,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
           ref={canvas}
           mode={mode}
           tool={tool}
+          onToolChange={chooseTool}
           floor={floor}
           onFloorChange={showFloor}
           plan={plan}
@@ -573,7 +673,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 <button type="button" onClick={() => place(placing, canvas.current!.center())}>
                   {t('map.placing.center')}
                 </button>
-                <button type="button" onClick={() => setPlacingId(null)}>
+                <button type="button" onClick={stopPlacing}>
                   {t('common.cancel')}
                 </button>
               </div>
@@ -586,6 +686,14 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 onShowFloor={showFloor}
                 onRemove={() => removeToken(selectedToken.id)}
                 onDeselect={() => setSelectedTokenId(null)}
+                catalogue={
+                  selectedToken.kind === 'item'
+                    ? {
+                        has: inCatalogue(selectedToken.name),
+                        onAdd: () => addToCatalogue(selectedToken.name),
+                      }
+                    : undefined
+                }
               />
             )}
             {selectedNote && !editing && (
@@ -614,6 +722,11 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 onGrow={(by) => growNoteBy(selectedNote.id, by)}
                 onDelete={() => removeNote(selectedNote.id)}
               />
+            ) : selectedMapItem ? (
+              <ItemInspector
+                item={selectedMapItem}
+                onChange={(changes) => changeItem(selectedMapItem, changes)}
+              />
             ) : (
               <Inspector
                 tool={tool}
@@ -622,27 +735,16 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
                 floorPlan={floorPlan}
                 onEdit={applyEdit}
                 onRefuse={(message) => toast({ message, key: 'refused' })}
-                onAddRoom={() => applyEdit(roomAround(mapToCells(canvas.current!.center()), floor))}
+                onAddRoom={
+                  tool === 'actor' || tool === 'note'
+                    ? undefined
+                    : () => applyEdit(roomAround(mapToCells(canvas.current!.center()), floor))
+                }
               />
             )}
-            <section className="tray-section" aria-label={t('map.tray.heading')}>
-              <button
-                type="button"
-                className="disclosure"
-                aria-expanded={trayOpen}
-                onClick={() => setTrayOpen(!trayOpen)}
-              >
-                <span>
-                  <strong>{t('map.tray.heading')}</strong>
-                  <small>
-                    {t('map.tray.summary', { placed: placedCount, total: characters.length })}
-                  </small>
-                </span>
-                <Icon name={trayOpen ? 'chevronUp' : 'chevronDown'} />
-              </button>
-              {trayOpen && tray}
-            </section>
-            {notesSection}
+            {tool === 'actor' && actorsSection}
+            {tool === 'actor' && itemsSection}
+            {tool === 'note' && notesSection}
           </aside>
         ) : (
           trayOpen &&
@@ -650,6 +752,7 @@ function LoadedMap({ mode, data }: { mode: MapMode; data: MapData }) {
             <aside className="map-side" aria-label={t('map.tray.heading')}>
               <h2>{t('map.tray.heading')}</h2>
               {tray}
+              {itemsSection}
               {notesSection}
             </aside>
           )

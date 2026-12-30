@@ -81,6 +81,11 @@ type MapCanvasProps = {
   mode: MapMode
   /** What the pointer does to the floor plan. Only matters in edit mode. */
   tool: Tool
+  /**
+   * Something on the map was tapped with a tool that had nothing to do there:
+   * it is selected, which is the business of the select tool.
+   */
+  onToolChange: (tool: Tool) => void
   /** The floor of the map that is shown. */
   floor: number
   onFloorChange: (floor: number) => void
@@ -170,8 +175,8 @@ type Gesture =
     }
   /** The selected note is being resized by its corner. */
   | { type: 'resizeNote'; id: string; grabbedAt: Point; origin: NoteSize; moved: boolean }
-  /** A tool of the edit mode is at work; see `editGesture`. */
-  | { type: 'edit' }
+  /** A tool of the edit mode is at work; see `editGesture`. `start` tells a tap from a drag. */
+  | { type: 'edit'; start: Point }
 
 /** A position of a token or note that is shown instead of the stored one, during and just after a drag. */
 type Override = { id: string; position: Point; storedWhenGrabbed: Point }
@@ -204,7 +209,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  *   follows them to the other floor.
  * - In edit mode the pointer works on the floor plan with the current tool;
  *   the gestures are in `editTools.ts`. Rooms and what connects them snap to
- *   the grid. The select tool also moves tokens. Dragging pans only where the
+ *   the grid. The select and the actor tool also move tokens. A tap on something that the
+ *   current tool has no use for selects it and switches to the select tool. Dragging pans only where the
  *   tool has nothing to do, and always with the middle button or two fingers.
  *
  * What is painted is invisible to assistive technology and the keyboard, so
@@ -215,6 +221,7 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export function MapCanvas({
   mode,
   tool,
+  onToolChange,
   floor,
   onFloorChange,
   plan,
@@ -274,6 +281,8 @@ export function MapCanvas({
   const notes = allNotes.filter((note) => note.floor === floor)
   /** Notes answer to the pointer with the tools that are not busy with the floor plan. */
   const notesInReach = editing && (tool === 'select' || tool === 'note')
+  /** Tokens are picked up at the table, and in edit mode with the select and the actor tool. */
+  const tokensInReach = !editing || tool === 'select' || tool === 'actor'
 
   // The override is dropped as soon as the stored position moves on from where the
   // token or note was grabbed (the drag was saved, or it was moved some other way).
@@ -562,7 +571,7 @@ export function MapCanvas({
     }
 
     // Tokens lie on top. Looked up among the stored tokens: a drag starts from the stored position.
-    const hit = !editing || tool === 'select' ? tokenAt(view, shownTokens, position) : undefined
+    const hit = tokensInReach ? tokenAt(view, shownTokens, position) : undefined
     const token = hit && tokens.find((candidate) => candidate.id === hit.id)
     if (token) {
       if (editing) onSelectionChange(null)
@@ -610,9 +619,11 @@ export function MapCanvas({
     if (editing) {
       setPending(null)
       onSelectToken(null)
-      if (tool === 'note') {
-        // A tap sticks a note (see `handleTap`); a drag pans, as it does where a tool has nothing to do.
+      if (tool === 'note' || tool === 'actor') {
+        // A tap sticks a note (see `handleTap`), or with the actor tool does nothing;
+        // a drag pans, as it does where a tool has nothing to do.
         onSelectionChange(null)
+        if (tool === 'actor') onSelectNote(null)
         gesture.current = pan
         return
       }
@@ -620,7 +631,7 @@ export function MapCanvas({
       const begun = beginGesture(tool, editContext, toCells(event))
       if (begun.selection !== undefined) select(begun.selection)
       setEditGesture(begun.gesture)
-      gesture.current = begun.gesture ? { type: 'edit' } : pan
+      gesture.current = begun.gesture ? { type: 'edit', start: position } : pan
       return
     }
     gesture.current = pan
@@ -676,14 +687,13 @@ export function MapCanvas({
   /** The cursor says what a press at this position would do. */
   function hoverCursor(position: Point, cells: Point): string {
     if (placing) return 'copy'
-    if (!editing || tool === 'select') {
-      if (tokenAt(view, shownTokens, position)) return 'move'
-    }
+    if (tokensInReach && tokenAt(view, shownTokens, position)) return 'move'
     if (resizable && onNoteHandle(view, resizable, position, GRAB_REACH)) return 'nwse-resize'
     const note = notesInReach || !editing ? noteAt(view, shownNotes, position) : undefined
     if (note && onNoteCheck(view, note, position)) return 'pointer'
     if (note && editing) return 'move'
     if (!editing) return note || stairsAt(floorPlan.stairs, cells) ? 'pointer' : 'grab'
+    if (tool === 'actor') return 'grab'
     if (tool !== 'select') return 'crosshair'
     const room = selected?.kind === 'room' && floorPlan.rooms.find((r) => r.id === selected.id)
     const handle = room && resizeHandleAt(room, cells, editContext.reach)
@@ -696,12 +706,37 @@ export function MapCanvas({
     return item?.kind === 'room' ? 'move' : item ? 'pointer' : 'grab'
   }
 
-  function finishEditGesture() {
+  /**
+   * A tap in edit mode that the tool made nothing of: whatever lies there is
+   * selected, and the select tool takes over, so that it can be worked on.
+   * @returns whether there was anything.
+   */
+  function pickAt(position: Point): boolean {
+    const token = tokenAt(view, shownTokens, position)
+    const note = token ? undefined : noteAt(view, shownNotes, position)
+    const item =
+      token || note
+        ? undefined
+        : itemAt(floorPlan, mapToCells(screenToMap(view, position)), editContext.reach)
+    if (!token && !note && !item) return false
+    onToolChange('select')
+    if (token) {
+      onSelectToken(token.id)
+      focusButton(`[data-token="${token.id}"]`)
+    } else if (note) {
+      onSelectNote(note.id)
+      focusButton(`[data-note="${note.id}"]`)
+    } else if (item) select(item)
+    return true
+  }
+
+  /** @returns whether the gesture changed the floor plan. */
+  function finishEditGesture(): boolean {
     const finished = editGestureRef.current
     setEditGesture(null)
-    if (!finished) return
+    if (!finished) return false
     const edit = endGesture(tool, editContext, finished)
-    if (!edit) return
+    if (!edit) return false
 
     // What was done stays on screen until storage has it, so nothing flickers.
     if (finished.type === 'moveRoom' || finished.type === 'resizeRoom') {
@@ -711,6 +746,7 @@ export function MapCanvas({
       if (created) setPending({ draft: created, plan })
     }
     onEdit(edit)
+    return true
   }
 
   /** A press on the background that went nowhere. */
@@ -722,6 +758,7 @@ export function MapCanvas({
     onSelectToken(null)
     if (editing) {
       if (tool === 'note') onAddNote(screenToMap(view, position))
+      else if (tool !== 'select') pickAt(position)
       return
     }
     // While running a session a note is picked with a tap, and let go of with another;
@@ -744,7 +781,13 @@ export function MapCanvas({
     if (current?.type === 'edit') {
       // A gesture the browser took away (pointercancel) changes nothing.
       if (cancelled) setEditGesture(null)
-      else finishEditGesture()
+      else {
+        const position = toCanvas(event)
+        const changed = finishEditGesture()
+        // A tap with a drawing tool that drew nothing was meant for what lies there.
+        if (!changed && tool !== 'select' && distance(position, current.start) <= TAP_SLOP)
+          pickAt(position)
+      }
     }
     if (current?.type === 'pan' && !current.moved && !cancelled) handleTap(toCanvas(event))
     if (current?.type === 'resizeNote' && current.moved && sizeOverride?.id === current.id) {

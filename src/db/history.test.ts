@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { createDatabase, type AppDatabase } from './database'
 import { createMapHistory, type MapHistory } from './history'
-import { movePlacement, nudgePlacement, placeOnMap, placementId } from './placements'
+import { addItemToMap, updateItem } from './items'
+import {
+  movePlacement,
+  nudgePlacement,
+  placeOnMap,
+  placementId,
+  removePlacement,
+} from './placements'
 import { applyPlanEdit, type PlanEdit } from './plan'
 
 let db: AppDatabase
@@ -115,4 +122,27 @@ test('actions asked for at once run in order, each undoable by itself', async ()
   expect(history.getState().undo.map((entry) => entry.label)).toEqual(['one', 'two', 'three'])
   await history.undo()
   expect((await db.rooms.toArray()).map((r) => r.x).sort((a, b) => a - b)).toEqual([0, 5])
+})
+
+test('an item comes and goes with its placement, and undo brings both back as they were', async () => {
+  const chest = placementId('m1', 'i1')
+  await history.run('placed', () =>
+    addItemToMap(db, { id: 'i1', ...onMap, name: 'Chest', at: { x: 10, y: 20 }, floor: 1 }),
+  )
+  await history.run('renamed', () => updateItem(db, 'i1', { name: 'Open chest' }))
+  expect(await db.placements.get(chest)).toMatchObject({ kind: 'item', x: 10, y: 20, floor: 1 })
+
+  // Taken off the map, the item is gone: it exists there only.
+  await history.run('removed', () => removePlacement(db, chest))
+  expect(await db.items.count()).toBe(0)
+  expect(await db.placements.count()).toBe(0)
+
+  await history.undo()
+  expect(await db.items.get('i1')).toMatchObject({ name: 'Open chest', mapId: 'm1' })
+  expect(await db.placements.get(chest)).toMatchObject({ characterId: 'i1', x: 10, y: 20 })
+  await history.undo()
+  expect(await db.items.get('i1')).toMatchObject({ name: 'Chest' })
+  await history.undo()
+  expect(await db.items.count()).toBe(0)
+  expect(await db.placements.count()).toBe(0)
 })

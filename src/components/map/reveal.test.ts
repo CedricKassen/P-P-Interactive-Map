@@ -33,7 +33,7 @@ const plan: Plan = {
 }
 
 /** A token in the middle of a cell. */
-const token = (id: string, kind: 'player' | 'enemy', x: number, y: number, floor = 0) => ({
+const token = (id: string, kind: 'player' | 'enemy' | 'item', x: number, y: number, floor = 0) => ({
   id,
   kind,
   x: (x + 0.5) * GRID_SIZE,
@@ -72,4 +72,12 @@ test('the open ground around the rooms is one space', () => {
 test('a player on another floor reveals nothing', () => {
   const goblin = token('goblin', 'enemy', 1, 1)
   expect(seen(goblin, token('aria', 'player', 1, 1, 1))).toEqual(['aria'])
+})
+
+test('items stay hidden like enemies, wherever they lie', () => {
+  const chest = token('chest', 'item', 0, 0)
+  const outside = token('cart', 'item', 20, 20)
+  expect(seen(chest, outside)).toEqual([])
+  expect(seen(chest, outside, token('aria', 'player', 1, 1))).toEqual(['chest', 'aria'])
+  expect(seen(chest, outside, token('aria', 'player', 30, 5))).toEqual(['cart', 'aria'])
 })

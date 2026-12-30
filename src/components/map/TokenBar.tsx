@@ -10,6 +10,11 @@ type TokenBarProps = {
   onShowFloor: (floor: number) => void
   onRemove: () => void
   onDeselect: () => void
+  /**
+   * For an item: whether the global catalogue has one by its name, and what
+   * adds it if not, so that copies of it can be placed on other maps.
+   */
+  catalogue?: { has: boolean; onAdd: () => void }
 }
 
 /**
@@ -23,6 +28,7 @@ export function TokenBar({
   onShowFloor,
   onRemove,
   onDeselect,
+  catalogue,
 }: TokenBarProps) {
   const { t } = useTranslation()
 
@@ -50,6 +56,15 @@ export function TokenBar({
         <Icon name="down" size={16} />
         {t('map.token.toFloor', { number: token.floor - 1 })}
       </button>
+      {catalogue &&
+        (catalogue.has ? (
+          <small>{t('map.token.inCatalogue')}</small>
+        ) : (
+          <button type="button" onClick={catalogue.onAdd}>
+            <Icon name="plus" size={16} />
+            {t('map.token.addToCatalogue')}
+          </button>
+        ))}
       <button type="button" className="danger" onClick={onRemove}>
         {t('map.token.remove')}
       </button>

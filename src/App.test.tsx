@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
+import { addItemToMap } from './db/items'
 import {
   database,
   dragFromList,
@@ -417,4 +418,36 @@ test('switches the interface to German', async () => {
   expect(await screen.findByRole('button', { name: 'Abenteuer hinzufügen' })).toBeInTheDocument()
   expect(screen.getByLabelText('Sprache')).toHaveValue('de')
   expect(document.documentElement).toHaveAttribute('lang', 'de')
+})
+
+test('the adventure lists the items on its maps: renamed, found and deleted from there', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  await openNewAdventure(user, 'Lost Mine')
+  const items = within(screen.getByRole('region', { name: 'Items' }))
+  expect(items.getByText('No items on any map yet.')).toBeInTheDocument()
+
+  const db = await database()
+  const { id: adventureId } = (await db.adventures.toCollection().first())!
+  const createdAt = new Date().toISOString()
+  await db.maps.add({ id: 'm1', adventureId, name: 'Phandalin', createdAt })
+  await addItemToMap(db, {
+    id: 'i1',
+    adventureId,
+    mapId: 'm1',
+    name: 'Chest',
+    at: { x: 10, y: 10 },
+    floor: 0,
+  })
+
+  // It says which map the item lies on.
+  expect(await items.findByText('Chest')).toBeInTheDocument()
+  expect(items.getByRole('link', { name: 'Phandalin' })).toBeInTheDocument()
+
+  await user.click(items.getByRole('button', { name: 'Delete Chest' }))
+  await waitFor(async () => expect(await db.items.count()).toBe(0))
+  expect(await db.placements.count()).toBe(0)
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  expect(await items.findByText('Chest')).toBeInTheDocument()
+  expect(await db.placements.count()).toBe(1)
 })

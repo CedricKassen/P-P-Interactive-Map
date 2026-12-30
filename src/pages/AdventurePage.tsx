@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { EnemiesSection } from '../components/adventure/EnemiesSection'
+import { ItemsSection } from '../components/adventure/ItemsSection'
 import { MapsSection } from '../components/adventure/MapsSection'
 import { PlayersSection } from '../components/adventure/PlayersSection'
 import { Breadcrumbs } from '../components/Breadcrumbs'
@@ -14,7 +15,7 @@ import { NotFoundPage } from './NotFoundPage'
 /**
  * `/:adventureId` — one adventure. Its maps come first: they are what one comes
  * here for once the adventure is set up. Players and enemies follow, side by
- * side where there is room.
+ * side where there is room, with the items that lie on its maps under the players.
  */
 export function AdventurePage() {
   const { t } = useTranslation()
@@ -42,8 +43,14 @@ export function AdventurePage() {
       <SetupSteps adventureId={adventureId} />
       <MapsSection adventureId={adventureId} />
       <div className="cast">
-        <PlayersSection adventureId={adventureId} />
-        <EnemiesSection adventureId={adventureId} />
+        {/* Two columns that each stack their own lists, so a long one leaves no gap beside it. */}
+        <div>
+          <PlayersSection adventureId={adventureId} />
+          <ItemsSection adventureId={adventureId} />
+        </div>
+        <div>
+          <EnemiesSection adventureId={adventureId} />
+        </div>
       </div>
     </section>
   )

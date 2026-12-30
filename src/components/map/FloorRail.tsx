@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import type { CharacterKind } from '../../db/schemas/placement'
+import type { PlacementKind } from '../../db/schemas/placement'
 
 export type FloorSummary = {
   floor: number
   rooms: number
-  tokens: { id: string; kind: CharacterKind; color: string }[]
+  tokens: { id: string; kind: PlacementKind; color: string }[]
 }
 
 type FloorRailProps = {

@@ -26,8 +26,11 @@ pnpm dev
 
 - `src/db/` — the Dexie database (`database.ts` lists the tables and their indexes) and the record
   types (`schemas/`). An `adventure` is the top-level dataset; maps, players, enemies and enemy
-  groups each belong to one adventure via `adventureId`. `placements` records which players and
-  enemies stand on which map, on which floor, and where. `rooms` and `connections` (doors, hallways,
+  groups each belong to one adventure via `adventureId`. `placements` records which players,
+  enemies and items are on which map, on which floor, and where. `items` are the things lying on
+  a map: each belongs to that one map, is placed from the list beside it (by name, or as a copy of
+  a catalogue item) and is deleted when it is taken off. A copy keeps no tie to the catalogue;
+  the bar of a selected item adds it there by name. The adventure page lists them with their map. `rooms` and `connections` (doors, hallways,
   stairs) are the floor plan of a map; see `schemas/connection.ts` for what each connection is. The
   `catalogue` is global: its entries (enemy types, items) are referenced by id, e.g. an enemy's
   `typeId`. Writes that touch several tables run in one transaction.
@@ -41,11 +44,12 @@ pnpm dev
   the bar of the selected token). `MapCanvas.tsx` is the canvas alone: an endless grid with pan and
   zoom showing one floor at a time, its rooms, doors, hallways and stairs, and on top the tokens.
   `drawMap.ts` and `drawPlan.ts` paint, `view.ts` holds the pan, zoom and fit maths, `plan.ts` the
-  geometry of the floor plan, `editTools.ts` what the pointer does with each tool, and
+  geometry of the floor plan, `editTools.ts` what the pointer does with each tool (the actor tool only changes the panel beside the map: it lists the players, enemies and items to place), and
   `planActions.ts` the same additions without a pointer (a door in a wall, a hallway between two
   rooms), and `reveal.ts` which tokens the players may see in the table view: their own, and
-  enemies only while a player stands in the same room. `confine.ts` keeps players inside the rooms,
-  hallways and stairs of a floor unless it has no rooms or a door that leads outside.
+  enemies and items only while a player stands in the same room. `confine.ts` keeps players inside
+  the rooms, hallways and stairs of a floor unless it has no rooms or a door that leads outside;
+  enemies and items can be anywhere.
   `drawNotes.ts` paints the game master's sticky notes (`notes` in the database: a text, a
   colour, a size in map coordinates so that they zoom with the map, open or completed, shown
   or hidden) with a box on each to tick it off. They are placed, written and moved in the editor
@@ -55,7 +59,7 @@ pnpm dev
   tokens do not. Whatever is on the canvas also
   has a hidden button inside it, and every action a way that is not a drag.
 - `src/db/history.ts` — undo and redo for one map while it is open. Kept in memory, not stored:
-  it records what an action changed in the map's rooms, connections and placements.
+  it records what an action changed in the map's rooms, connections, placements, items and notes.
 - `src/state/toasts.ts` / `src/components/Toaster.tsx` — short messages over the page.
 - Deleting: the functions in `src/db/` that delete return what they took away (`src/db/trash.ts`),
   and `src/hooks/useDeleteWithUndo.ts` offers it back in a toast. Only adventures and maps with

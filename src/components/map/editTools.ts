@@ -26,7 +26,7 @@ import {
  * cells (see `plan.ts`).
  */
 
-/** `note` does nothing to the floor plan: what it does is up to the canvas. */
+/** `note` and `actor` do nothing to the floor plan: what they do is up to the canvas and the panel beside it. */
 export const TOOLS = [
   'select',
   'room',
@@ -35,9 +35,13 @@ export const TOOLS = [
   'stairsUp',
   'stairsDown',
   'note',
+  'actor',
 ] as const
 
 export type Tool = (typeof TOOLS)[number]
+
+/** The tools that only add something new to the floor plan. The others work on what is there. */
+export const DRAWING_TOOLS: readonly Tool[] = ['room', 'door', 'hallway', 'stairsUp', 'stairsDown']
 
 export type EditContext = {
   floor: number

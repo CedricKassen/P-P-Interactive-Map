@@ -4,6 +4,7 @@ import type { CatalogueEntryDocType } from './schemas/catalogueEntry'
 import type { ConnectionDocType } from './schemas/connection'
 import type { EnemyDocType } from './schemas/enemy'
 import type { EnemyGroupDocType } from './schemas/enemyGroup'
+import type { ItemDocType } from './schemas/item'
 import type { MapDocType } from './schemas/map'
 import type { NoteDocType } from './schemas/note'
 import type { PlacementDocType } from './schemas/placement'
@@ -18,8 +19,10 @@ export type AppTables = {
   players: EntityTable<PlayerDocType, 'id'>
   enemies: EntityTable<EnemyDocType, 'id'>
   enemyGroups: EntityTable<EnemyGroupDocType, 'id'>
-  /** Which players and enemies stand on which map, and where. */
+  /** Which players, enemies and items are on which map, and where. */
   placements: EntityTable<PlacementDocType, 'id'>
+  /** The items lying on each map. */
+  items: EntityTable<ItemDocType, 'id'>
   /** The floor plan of each map: rooms, and the doors, hallways and stairs that connect them. */
   rooms: EntityTable<RoomDocType, 'id'>
   connections: EntityTable<ConnectionDocType, 'id'>
@@ -46,7 +49,7 @@ export const DATABASE_NAME = 'pp-interactive-map-v2'
  * and an `upgrade` that rewrites existing records. Never edit a version that
  * has shipped: the app would fail to open for anyone with existing data.
  */
-const STORES_V1: Record<Exclude<keyof AppTables, 'notes'>, string> = {
+const STORES_V1: Record<Exclude<keyof AppTables, 'notes' | 'items'>, string> = {
   catalogue: 'id, [kind+name]',
   adventures: 'id, name',
   maps: 'id, [adventureId+name]',
@@ -63,9 +66,16 @@ const STORES_V3: Record<'notes', string> = {
   notes: 'id, adventureId, mapId',
 }
 
+/** Added with version 5. */
+const STORES_V5: Record<'items', string> = {
+  items: 'id, adventureId, mapId',
+}
+
 /** Every table: for transactions that reach across all of them. */
 export const allTables = (db: AppDatabase) =>
-  (Object.keys({ ...STORES_V1, ...STORES_V3 }) as (keyof AppTables)[]).map((name) => db[name])
+  (Object.keys({ ...STORES_V1, ...STORES_V3, ...STORES_V5 }) as (keyof AppTables)[]).map(
+    (name) => db[name],
+  )
 
 export type CreateDatabaseOptions = {
   name?: string
@@ -105,6 +115,7 @@ export async function createDatabase({
         note.y -= note.height / 2
       })
   })
+  db.version(5).stores(STORES_V5)
   await db.open()
   return db
 }

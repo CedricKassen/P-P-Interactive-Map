@@ -6,10 +6,10 @@ import { collect, type Deleted } from './trash'
  * @returns what was deleted, for `restore`.
  */
 export async function deleteMap(db: AppDatabase, mapId: string): Promise<Deleted> {
-  const tables = [db.maps, db.placements, db.rooms, db.connections, db.notes]
+  const tables = [db.maps, db.placements, db.items, db.rooms, db.connections, db.notes]
   return db.transaction('rw', tables, async () => {
     const deleted: Deleted = []
-    for (const table of ['placements', 'connections', 'rooms', 'notes'] as const) {
+    for (const table of ['placements', 'items', 'connections', 'rooms', 'notes'] as const) {
       const rows = db[table].where('mapId').equals(mapId)
       deleted.push(...(await collect(table, rows.toArray())))
       await rows.delete()

@@ -11,6 +11,7 @@ import {
   removeEnemyFromGroup,
   renameEnemyGroup,
 } from './enemies'
+import { addItemToMap, deleteItem } from './items'
 import { deleteMap } from './maps'
 import { addNote } from './notes'
 import { applyPlanEdit, type PlanEdit } from './plan'
@@ -445,4 +446,18 @@ test('an enemy is added with its type by name: found whatever its capitals, or a
   expect(types.map((type) => type.name)).toEqual(['Goblin', 'Orc'])
   const byName = Object.fromEntries((await db.enemies.toArray()).map((e) => [e.name, e.typeId]))
   expect(byName).toEqual({ Snik: 't1', Grum: types[1]!.id })
+})
+
+test('deleting an item takes it off its map, and both come back when that is undone', async () => {
+  const on = { adventureId: 'a1', mapId: 'm1' }
+  await addItemToMap(db, { id: 'i1', ...on, name: 'Chest', at: { x: 5, y: 6 }, floor: 0 })
+  await addItemToMap(db, { id: 'i2', ...on, name: 'Key', at: { x: 7, y: 8 }, floor: 0 })
+
+  const deleted = await deleteItem(db, 'i1')
+  expect((await db.items.toArray()).map((item) => item.name)).toEqual(['Key'])
+  expect((await db.placements.toArray()).map((p) => p.characterId)).toEqual(['i2'])
+
+  await restore(db, deleted)
+  expect(await db.items.get('i1')).toMatchObject({ name: 'Chest' })
+  expect(await db.placements.get(placementId('m1', 'i1'))).toMatchObject({ kind: 'item', x: 5 })
 })

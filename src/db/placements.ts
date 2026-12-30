@@ -97,8 +97,14 @@ export async function changePlacementFloor(
     })
 }
 
+/** Takes a player, an enemy or an item off a map. An item is deleted with it: it exists on its map only. */
 export async function removePlacement(db: AppDatabase, id: string): Promise<void> {
-  await db.placements.delete(id)
+  await db.transaction('rw', db.placements, db.items, async () => {
+    const placement = await db.placements.get(id)
+    if (!placement) return
+    await db.placements.delete(id)
+    if (placement.kind === 'item') await db.items.delete(placement.characterId)
+  })
 }
 
 export async function removeFromMap(db: AppDatabase, mapId: string, characterId: string) {

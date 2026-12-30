@@ -17,14 +17,16 @@ type InspectorProps = {
   onEdit: (edit: PlanEdit) => void
   /** Something could not be added; the message says why. */
   onRefuse: (message: string) => void
-  onAddRoom: () => void
+  /** Left out for a tool that is not about the floor plan. */
+  onAddRoom?: () => void
 }
 
 /**
  * What is selected on the floor plan, with everything that can be done to it
  * as plain controls: naming a room, resizing it a cell at a time, and adding
  * doors, stairs and hallways to it without pointing at the map.
- * With nothing selected it explains the current tool.
+ * With nothing selected it shrinks to a line that says what can be selected
+ * with the current tool and, for the tools that work on the floor plan, offers a room.
  */
 export function Inspector({
   tool,
@@ -38,13 +40,16 @@ export function Inspector({
   const { t } = useTranslation()
 
   if (!item) {
+    // Nothing to edit: the section stays, small, and says what would fill it.
+    const what = tool === 'note' || tool === 'actor' ? tool : 'plan'
     return (
-      <section className="inspector" aria-labelledby="inspector-heading">
-        <h2 id="inspector-heading">{t(`map.edit.tool.${tool}`)}</h2>
-        <p role="status">{t(`map.edit.hint.${tool}`)}</p>
-        <button type="button" onClick={onAddRoom}>
-          {t('map.inspector.addRoom')}
-        </button>
+      <section className="inspector inspector-empty" aria-label={t('map.inspector.label')}>
+        <p>{t(`map.inspector.empty.${what}`)}</p>
+        {onAddRoom && (
+          <button type="button" onClick={onAddRoom}>
+            {t('map.inspector.addRoom')}
+          </button>
+        )}
       </section>
     )
   }

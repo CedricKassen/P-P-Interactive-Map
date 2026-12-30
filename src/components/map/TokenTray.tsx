@@ -71,7 +71,6 @@ export function TokenTray({
           <p>{t('map.tray.allPlaced')}</p>
         ) : (
           <>
-            <p>{t('map.tray.unplacedHint')}</p>
             <ul>
               {unplaced.map((character) => (
                 <li key={character.id}>

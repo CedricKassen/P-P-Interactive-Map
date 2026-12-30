@@ -45,7 +45,11 @@ export function MapsSection({ adventureId }: { adventureId: string }) {
     (db) => db.enemies.where('adventureId').equals(adventureId).toArray(),
     ofAdventure,
   )
-  const colors = new Map([...players, ...enemies].map(({ id, color }) => [id, color]))
+  const items = useLiveRows(
+    (db) => db.items.where('adventureId').equals(adventureId).toArray(),
+    ofAdventure,
+  )
+  const colors = new Map([...players, ...enemies, ...items].map(({ id, color }) => [id, color]))
 
   return (
     <section aria-labelledby="maps-heading">
