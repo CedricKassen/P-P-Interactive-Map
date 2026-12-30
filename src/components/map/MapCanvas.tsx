@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { CellRect, PlanEdit } from '../../db/plan'
 import { GRID_SIZE, type Point } from '../../db/placements'
@@ -456,11 +457,15 @@ export function MapCanvas({
     let measured = false
     const observer = new ResizeObserver(() => {
       const { width, height } = canvas.getBoundingClientRect()
-      setSize({ width, height })
-      if (measured || width === 0 || height === 0) return
-      measured = true
-      const chosenOn = initialView?.size
-      if (chosenOn && !similarSize(chosenOn, { width, height })) setChosenView(null)
+      // Repainted before the browser shows the new layout: left to a later render,
+      // the old picture would be shown for a frame, stretched to the new size.
+      flushSync(() => {
+        setSize({ width, height })
+        if (measured || width === 0 || height === 0) return
+        measured = true
+        const chosenOn = initialView?.size
+        if (chosenOn && !similarSize(chosenOn, { width, height })) setChosenView(null)
+      })
     })
     observer.observe(canvas)
     return () => observer.disconnect()
