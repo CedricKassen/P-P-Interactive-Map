@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlacementKind } from '../../db/schemas/placement'
 
@@ -29,8 +30,16 @@ export function FloorRail({ floors, current, onChange, canAdd }: FloorRailProps)
   const highest = sorted[0]?.floor ?? current
   const lowest = sorted.at(-1)?.floor ?? current
 
+  // Where the floors scroll, the one that is shown is brought into sight.
+  const rail = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    rail.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [current])
+
   return (
-    <div className="floor-rail" role="group" aria-label={t('map.floor.label')}>
+    <div ref={rail} className="floor-rail" role="group" aria-label={t('map.floor.label')}>
       {canAdd && (
         <button type="button" className="floor-add" onClick={() => onChange(highest + 1)}>
           <span aria-hidden="true">+</span> {t('map.floor.addAbove')}

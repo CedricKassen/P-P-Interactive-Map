@@ -17,7 +17,7 @@ export function ZoomControls({ scale, onZoom, onFit }: ZoomControlsProps) {
     <div className="map-zoom" role="group" aria-label={t('map.zoom')}>
       <button
         type="button"
-        className="icon-button"
+        className="icon-button zoom-step"
         aria-label={t('map.zoomOut')}
         onClick={() => onZoom(1 / BUTTON_ZOOM_FACTOR)}
       >
@@ -26,7 +26,7 @@ export function ZoomControls({ scale, onZoom, onFit }: ZoomControlsProps) {
       <output>{Math.round(scale * 100)}%</output>
       <button
         type="button"
-        className="icon-button"
+        className="icon-button zoom-step"
         aria-label={t('map.zoomIn')}
         onClick={() => onZoom(BUTTON_ZOOM_FACTOR)}
       >
